@@ -208,22 +208,14 @@ jobs:
           prerelease: false
           make_latest: true
 
-      # 11. فقط آخرین نسخه بماند: Release ها و Artifact های قبلی پاک شوند
-      - name: Delete Old Releases and Artifacts
+      # 11. Old releases are KEPT (their links keep working). Only old workflow artifacts are cleaned up
+      #     so the free storage quota does not fill up; the APK of every release stays in the release itself.
+      - name: Delete Old Artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_TAG: ${{ steps.version.outputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
-
-          gh release list --limit 1000 --json tagName --jq '.[].tagName' \
-            | while read -r t; do
-                if [ -n "$t" ] && [ "$t" != "$NEW_TAG" ]; then
-                  echo "Deleting old release: $t"
-                  gh release delete "$t" --yes --cleanup-tag || true
-                fi
-              done
 
           gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/artifacts?per_page=100" \
             --jq ".artifacts[] | select(.workflow_run.id != ${GITHUB_RUN_ID}) | .id" \
