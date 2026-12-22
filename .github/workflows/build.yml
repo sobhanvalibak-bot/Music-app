@@ -154,18 +154,15 @@ jobs:
 
           mkdir -p out
 
-          apk=$(find "$PROJECT_DIR/app/build/outputs/apk/debug" \
-            -type f \
-            -name '*.apk' \
-            | head -n 1 || true)
-
-          if [ -z "$apk" ]; then
-            echo "APK not found!"
-            exit 1
-          fi
-
-          # فقط همین یک فایل: Music.apk
-          cp "$apk" out/Music.apk
+          for pair in skylo:Skylo.apk bridge:Skylo-Transfer.apk; do
+            flavor=${pair%%:*}
+            apk=$(find "$PROJECT_DIR/app/build/outputs/apk/$flavor/debug" -type f -name '*.apk' | head -n 1 || true)
+            if [ -z "$apk" ]; then
+              echo "APK not found: $flavor"
+              exit 1
+            fi
+            cp "$apk" "out/${pair##*:}"
+          done
 
           echo "APK successfully collected:"
           ls -lh out/
@@ -174,7 +171,15 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v7
         with:
-          path: out/Music.apk
+          path: out/Skylo.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Transfer APK Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          path: out/Skylo-Transfer.apk
           archive: false
           if-no-files-found: error
           retention-days: 30
@@ -188,10 +193,10 @@ jobs:
           tag_name: ${{ steps.version.outputs.tag }}
           target_commitish: ${{ github.sha }}
 
-          name: MusicApp ${{ steps.version.outputs.tag }}
+          name: Skylo ${{ steps.version.outputs.tag }}
 
           body: |
-            # MusicApp ${{ steps.version.outputs.tag }}
+            # Skylo ${{ steps.version.outputs.tag }}
 
             New automatic build.
 
@@ -199,10 +204,11 @@ jobs:
 
             Build: Successful
 
-            APK: Music.apk
+            APK: Skylo.apk, Skylo-Transfer.apk
 
           files: |
-            out/Music.apk
+            out/Skylo.apk
+            out/Skylo-Transfer.apk
 
           draft: false
           prerelease: false
@@ -227,7 +233,7 @@ jobs:
       - name: Build Summary
         if: success()
         run: |
-          echo "## MusicApp Build Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Skylo Build Successful" >> "$GITHUB_STEP_SUMMARY"
           echo "- Version: ${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Release: ${{ steps.version.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- APK: Music.apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK: Skylo.apk, Skylo-Transfer.apk" >> "$GITHUB_STEP_SUMMARY"
