@@ -159,6 +159,8 @@ jobs:
             echo "APK not found!"
             exit 1
           fi
+          cp "$apk" out/Music.apk
+          # same app under the second name, for installed versions that still look for it
           cp "$apk" out/Skylo.apk
 
           echo "APK successfully collected:"
@@ -168,7 +170,7 @@ jobs:
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v7
         with:
-          path: out/Skylo.apk
+          path: out/Music.apk
           archive: false
           if-no-files-found: error
           retention-days: 30
@@ -193,9 +195,10 @@ jobs:
 
             Build: Successful
 
-            APK: Skylo.apk
+            APK: Music.apk
 
           files: |
+            out/Music.apk
             out/Skylo.apk
 
           draft: false
@@ -224,4 +227,4 @@ jobs:
           echo "## Skylo Build Successful" >> "$GITHUB_STEP_SUMMARY"
           echo "- Version: ${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Release: ${{ steps.version.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- APK: Skylo.apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK: Music.apk" >> "$GITHUB_STEP_SUMMARY"
