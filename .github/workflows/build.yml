@@ -154,15 +154,12 @@ jobs:
 
           mkdir -p out
 
-          for pair in skylo:Skylo.apk bridge:Skylo-Transfer.apk; do
-            flavor=${pair%%:*}
-            apk=$(find "$PROJECT_DIR/app/build/outputs/apk/$flavor/debug" -type f -name '*.apk' | head -n 1 || true)
-            if [ -z "$apk" ]; then
-              echo "APK not found: $flavor"
-              exit 1
-            fi
-            cp "$apk" "out/${pair##*:}"
-          done
+          apk=$(find "$PROJECT_DIR/app/build/outputs/apk/bridge/debug" -type f -name '*.apk' | head -n 1 || true)
+          if [ -z "$apk" ]; then
+            echo "APK not found!"
+            exit 1
+          fi
+          cp "$apk" out/Skylo.apk
 
           echo "APK successfully collected:"
           ls -lh out/
@@ -172,14 +169,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: out/Skylo.apk
-          archive: false
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload Transfer APK Artifact
-        uses: actions/upload-artifact@v7
-        with:
-          path: out/Skylo-Transfer.apk
           archive: false
           if-no-files-found: error
           retention-days: 30
@@ -204,11 +193,10 @@ jobs:
 
             Build: Successful
 
-            APK: Skylo.apk, Skylo-Transfer.apk
+            APK: Skylo.apk
 
           files: |
             out/Skylo.apk
-            out/Skylo-Transfer.apk
 
           draft: false
           prerelease: false
@@ -236,4 +224,4 @@ jobs:
           echo "## Skylo Build Successful" >> "$GITHUB_STEP_SUMMARY"
           echo "- Version: ${{ steps.version.outputs.version }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Release: ${{ steps.version.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- APK: Skylo.apk, Skylo-Transfer.apk" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK: Skylo.apk" >> "$GITHUB_STEP_SUMMARY"
