@@ -77,10 +77,25 @@ footer{display:none}
 #disc::after{inset:45%}
 .playing #stage{width:calc(var(--s)*1.5)}
 .playing #disc{left:calc(var(--s)*.5)}
+header{justify-content:center}
+footer{display:block;text-align:center;margin:10px 0 0}
+footer .btn{display:inline-block;padding:9px 30px}#ver{font-size:.8rem;margin-top:4px}
+#player{margin-top:8px;padding:8px 14px 6px 8px;border-radius:99px;background:#ffffff14;border:1px solid #ffffff2b;text-align:left}
+#play{width:48px;height:48px;border:0;font-size:17px;box-shadow:0 0 18px #ff7ab699}
+#seek{-webkit-appearance:none;appearance:none;display:block;height:6px;margin:6px 0;border:0;border-radius:9px;background:linear-gradient(90deg,#ff7ab6 var(--p,0%),#ffffff2e var(--p,0%))}
+#seek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 8px #ff7ab6}
+#seek::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff}
+#time{font-size:.75rem}
+#places{grid-template-columns:1fr 1fr;gap:8px}
+#places .btn{flex-direction:row;justify-content:center;gap:8px;padding:9px 6px;font-size:.85rem;white-space:nowrap;border-radius:99px}
+#places img{width:18px;height:18px}
+#stage{--s:min(200px,50vw,25vh)}
+/* nothing gets selected, highlighted or a long-press menu */
+*{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+img{-webkit-user-drag:none;pointer-events:none}
+:focus:not(:focus-visible){outline:0}
 </style></head><body><div id="bg"></div><main>
-<header><b class="logo">Skylo</b><a class="btn dl">Get the app</a></header>
-<form id="form"><input id="q" type="search" placeholder="Search a song or artist" aria-label="Search songs"></form>
-<div id="list" aria-live="polite"></div>
+<header><b class="logo">Skylo</b></header>
 <section id="song">
 <div id="stage"><div id="disc"></div><div id="cover">♪</div></div>
 <h1 id="title" dir="auto">Your music, one link away</h1>
@@ -96,7 +111,7 @@ footer{display:none}
 </div>
 <div id="places" class="row"></div>
 </section>
-<footer><a class="btn big dl">Download Skylo for Android</a><p id="ver" class="muted"></p></footer>
+<footer><a class="btn dl">Get the app</a><p id="ver" class="muted"></p></footer>
 </main><script>
 const REPO = location.hostname.split('.')[0] + '/' + (location.pathname.split('/')[1] || location.hostname);
 const APK = `https://github.com/${REPO}/releases/latest/download/Music.apk`;
@@ -181,9 +196,10 @@ au.onplay = au.onpause = () => {
 };
 au.ontimeupdate = () => {
   $('seek').value = au.currentTime / au.duration * 100 || 0;
+  $('seek').style.setProperty('--p', $('seek').value + '%');
   $('now').textContent = '0:' + String(Math.floor(au.currentTime)).padStart(2, '0');
 };
-$('seek').oninput = () => { if (au.duration) au.currentTime = $('seek').value / 100 * au.duration; };
+$('seek').oninput = () => { $('seek').style.setProperty('--p', $('seek').value + '%'); if (au.duration) au.currentTime = $('seek').value / 100 * au.duration; };
 if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('play', toggle);
   navigator.mediaSession.setActionHandler('pause', toggle);
@@ -221,7 +237,7 @@ function show(t, a, u, match) {
   $('title').textContent = t; $('artist').textContent = a; $('info').textContent = '';
   $('cover').style.backgroundImage = ''; $('cover').textContent = '♪';
   $('preview').pause(); $('preview').removeAttribute('src'); $('player').hidden = true;
-  $('bg').style.backgroundImage = $('disc').style.backgroundImage = ''; $('seek').value = 0; $('now').textContent = '0:00';
+  $('bg').style.backgroundImage = $('disc').style.backgroundImage = ''; $('seek').value = 0; $('seek').style.setProperty('--p', '0%'); $('now').textContent = '0:00';
   embed(u);
   $('song').classList.add('ready');
   $('open').hidden = $('share').hidden = false;
@@ -233,26 +249,10 @@ function show(t, a, u, match) {
     details({...m, key});
   });
 }
-$('form').onsubmit = e => {
-  e.preventDefault();
-  const term = $('q').value.trim();
-  if (!term) return;
-  $('list').textContent = 'Searching…';
-  itunes(term, 8).catch(() => []).then(r => r.length ? r : deezer(term, 8)).then(r => {
-    $('list').textContent = r.length ? '' : 'No songs found. Try another name.';
-    r.forEach((m, i) => {
-      const b = document.createElement('button'), img = new Image(), text = document.createElement('span');
-      img.src = m.artworkUrl100; img.alt = '';
-      text.textContent = `${m.trackName} by ${m.artistName}`;
-      b.style.animationDelay = i * 60 + 'ms';
-      b.append(img, text);
-      b.onclick = () => { $('list').textContent = ''; show(m.trackName, m.artistName, '', m); };
-      $('list').append(b);
-    });
-  }).catch(() => $('list').textContent = 'Search is unavailable right now. Please try again.');
-};
 $('share').onclick = () => navigator.share ? navigator.share({url: location.href}).catch(() => {})
   : navigator.clipboard.writeText(location.href).then(() => $('share').lastChild.textContent = 'Link copied');
 const p = new URLSearchParams(location.search);
 if (p.get('t')) show(p.get('t'), p.get('a') || '', p.get('u'));
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('dragstart', e => e.preventDefault());
 </script></body></html>
