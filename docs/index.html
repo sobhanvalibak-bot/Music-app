@@ -37,6 +37,22 @@ footer{margin-top:4px}footer .btn{margin-top:0}
 #time{font-size:.85rem;display:flex;justify-content:space-between}
 #embed iframe{width:100%;border:0;border-radius:18px;margin-top:18px}
 #song:not(.playing) #disc{animation-play-state:paused}
+/* square cover in front, the record behind it carries the same cover */
+#disc{background:#37337a center/cover;box-shadow:inset 0 0 0 9px #08071c,inset 0 0 0 11px #ffffff33,0 0 30px #ff7ab655}
+#cover{box-shadow:8px 0 18px #08071ccc,0 18px 40px #08071c}
+#disc::before{content:"";position:absolute;inset:11px;border-radius:50%;background:repeating-radial-gradient(circle,#0000 0 5px,#0000002e 6px,#0000 7px)}
+#disc::after{content:"";position:absolute;inset:90px;border-radius:50%;background:#14123a;box-shadow:0 0 0 3px #ffffff66}
+/* compact buttons */
+.btn{background:#ffffff14;border:1px solid #ffffff30;padding:8px 14px}
+.pink{background:#ff7ab6;border-color:#ff7ab6}
+#actions{display:flex;gap:8px;margin-top:14px}
+#actions .btn{flex:1;margin:0;padding:11px 8px;font-size:.95rem;text-align:center}
+#actions #share{flex:0 0 auto;padding-inline:16px}
+#places{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#places .btn{display:flex;align-items:center;gap:10px;border-radius:14px;font-size:.9rem;text-align:left}
+#places img{width:22px;height:22px;border-radius:6px}
+#places:empty{display:none}
+footer .big{width:auto;display:inline-block;padding:10px 20px;font-size:.95rem}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b><a class="btn dl">Get the app</a></header>
 <form id="form"><input id="q" type="search" placeholder="Search a song or artist" aria-label="Search songs"><button class="btn pink">Search</button></form>
@@ -48,10 +64,12 @@ footer{margin-top:4px}footer .btn{margin-top:0}
 <audio id="preview"></audio>
 <div id="player" hidden><button id="play" class="btn pink" aria-label="Play">▶</button><div>
 <input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek"><p id="time" class="muted"><span id="now">0:00</span><span>30s preview</span></p></div></div>
-<button id="full" class="btn big" hidden>Play full song</button>
 <div id="embed"></div>
-<a id="open" class="btn pink big" hidden>Open in Skylo app</a>
-<div class="row"><button id="share" class="btn" hidden>Share</button></div>
+<div id="actions">
+<button id="full" class="btn" hidden>Full song</button>
+<a id="open" class="btn pink" hidden>Open in Skylo</a>
+<button id="share" class="btn" hidden>Share</button>
+</div>
 <div id="places" class="row"></div>
 </section>
 <footer><a class="btn big dl">Download Skylo for Android</a><p id="ver" class="muted"></p></footer>
@@ -111,11 +129,11 @@ function embed(u) {
   $('embed').textContent = '';
   $('full').hidden = false;
   $('full').onclick = () => window.open(`https://www.youtube.com/results?search_query=${enc($('title').textContent + ' ' + $('artist').textContent)}`, '_blank', 'noopener');
-  $('full').textContent = 'Play full song';
+  $('full').textContent = 'Full song';
   if (!u) return;
   const sp = u.match(/^https:\/\/open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/(\w{22})/);
   if (sp) {
-    $('full').textContent = 'Play on Spotify';
+    $('full').textContent = 'Spotify';
     $('full').onclick = () => {
       $('preview').pause(); $('full').hidden = true;
       $('embed').append(Object.assign(document.createElement('iframe'), {src: `https://open.spotify.com/embed/track/${sp[1]}`, height: 152, title: 'Spotify player', allow: 'autoplay; encrypted-media'}));
@@ -150,7 +168,7 @@ function details(m) {
   if (current !== m.key) return;
   $('cover').style.backgroundImage = `url("${m.artworkUrl100.replace('100x100', '600x600')}")`;
   $('cover').textContent = '';
-  $('bg').style.backgroundImage = $('cover').style.backgroundImage;
+  $('bg').style.backgroundImage = $('disc').style.backgroundImage = $('cover').style.backgroundImage;
   $('info').textContent = [m.collectionName, m.primaryGenreName, (m.releaseDate || '').slice(0, 4)].filter(Boolean).join(', ');
   if (m.previewUrl) { $('preview').src = m.previewUrl; $('player').hidden = false; }
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({title: m.trackName, artist: m.artistName,
@@ -167,7 +185,11 @@ function links(t, a, u) {
     Spotify: `https://open.spotify.com/search/${s}`, SoundCloud: `https://soundcloud.com/search?q=${s}`};
   if (u && /^https:\/\/(www\.|music\.|m\.|open\.)?(youtube\.com|youtu\.be|soundcloud\.com|spotify\.com)\//.test(u)) places['Original source'] = u;
   $('places').replaceChildren(...Object.entries(places).map(([name, url]) =>
-    Object.assign(document.createElement('a'), {className: 'btn', textContent: name, href: url, target: '_blank', rel: 'noopener'})));
+    {
+    const link = Object.assign(document.createElement('a'), {className: 'btn', href: url, target: '_blank', rel: 'noopener'});
+    link.append(Object.assign(new Image(), {src: `https://www.google.com/s2/favicons?sz=64&domain=${new URL(url).hostname}`, alt: ''}), name);
+    return link;
+  }));
 }
 function show(t, a, u, match) {
   [t, a] = clean(t, a);
@@ -175,7 +197,7 @@ function show(t, a, u, match) {
   $('title').textContent = t; $('artist').textContent = a; $('info').textContent = '';
   $('cover').style.backgroundImage = ''; $('cover').textContent = '♪';
   $('preview').pause(); $('preview').removeAttribute('src'); $('player').hidden = true;
-  $('bg').style.backgroundImage = ''; $('seek').value = 0; $('now').textContent = '0:00';
+  $('bg').style.backgroundImage = $('disc').style.backgroundImage = ''; $('seek').value = 0; $('now').textContent = '0:00';
   embed(u);
   $('song').classList.add('ready');
   $('open').hidden = $('share').hidden = false;
