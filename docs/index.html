@@ -116,12 +116,12 @@ footer{margin-top:8px}
 #seek{margin:0}#time{position:absolute;top:calc(100% + 4px);left:0;right:0}
 /* a flash of light running across "Open in Skylo" */
 #open{position:relative;overflow:hidden;animation:glow 2.6s ease-in-out infinite}
-#open::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-35%;width:25%;background:linear-gradient(90deg,#fff0,#ffffffe6,#fff0);transform:skewX(-20deg);animation:shine 2.6s ease-in-out infinite;pointer-events:none}
+#open::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-35%;width:25%;background:linear-gradient(90deg,#fff0,#ffffff40,#fff0);transform:skewX(-20deg);animation:shine 2.6s ease-in-out infinite;pointer-events:none}
 @keyframes shine{0%,35%{left:-35%}75%,100%{left:130%}}
-@keyframes glow{0%,35%,100%{box-shadow:0 0 6px color-mix(in srgb,var(--accent) 35%,transparent)}55%{box-shadow:0 0 22px var(--accent)}}
+@keyframes glow{0%,35%,100%{box-shadow:0 0 6px color-mix(in srgb,var(--accent) 35%,transparent)}55%{box-shadow:0 0 11px color-mix(in srgb,var(--accent) 55%,transparent)}}
 @media(prefers-reduced-motion:reduce){#open::after{display:none}}
 /* the sleeve has a half-round cut at its right edge, where the middle of the record shows */
-#stage{filter:drop-shadow(0 12px 16px #08071ccc)}
+#stage::after{content:"";position:absolute;z-index:1;left:0;top:0;width:var(--s);height:var(--s);border-radius:18px;box-shadow:8px 0 18px #08071ccc,0 14px 30px #08071c99;pointer-events:none}
 #cover{box-shadow:none;-webkit-mask:radial-gradient(circle at 100% 50%,#0000 calc(var(--s)*.1),#000 calc(var(--s)*.1 + 1px));mask:radial-gradient(circle at 100% 50%,#0000 calc(var(--s)*.1),#000 calc(var(--s)*.1 + 1px))}
 /* the script turns the record, so that it leaves and returns upright */
 #disc{animation:none}
@@ -130,7 +130,7 @@ footer{margin-top:8px}
 #lists{background:#ffffff12;border:1px solid #ffffff22;border-radius:32px;padding:18px 14px;backdrop-filter:blur(20px);text-align:center}
 #lcover{width:min(200px,55vw);aspect-ratio:1;margin:0 auto 12px;border-radius:18px;background:var(--accent) center/cover;display:grid;place-items:center;font-size:70px;color:var(--deep);box-shadow:0 18px 40px #08071c}
 #add{height:46px;margin-top:12px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-weight:700;position:relative;overflow:hidden;animation:glow 2.6s ease-in-out infinite}
-#add::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-35%;width:25%;background:linear-gradient(90deg,#fff0,#ffffffe6,#fff0);transform:skewX(-20deg);animation:shine 2.6s ease-in-out infinite;pointer-events:none}
+#add::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-35%;width:25%;background:linear-gradient(90deg,#fff0,#ffffff40,#fff0);transform:skewX(-20deg);animation:shine 2.6s ease-in-out infinite;pointer-events:none}
 @media(prefers-reduced-motion:reduce){#add::after{display:none}}
 #back{margin-bottom:8px;align-self:flex-start;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #tracks{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
@@ -153,6 +153,11 @@ footer{margin-top:8px}
 #pct{position:absolute;z-index:3;top:8px;left:calc(var(--s)/2);transform:translateX(-50%);padding:2px 10px;border-radius:99px;background:#000000a6;color:#fff;font-size:.75rem;font-weight:700;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .5s;pointer-events:none}
 #pct.on{opacity:1}
 #lists.artist #lcover{border-radius:50%}
+/* sliding with translate, not left and width, so the page is not laid out again on every frame */
+#stage,.playing #stage{width:calc(var(--s)*1.3);transition:translate .8s cubic-bezier(.34,1.4,.64,1)}
+.playing #stage{translate:calc(var(--s)*-.13)}
+#disc,.ready #disc,.playing #disc{left:calc(var(--s)*.3);will-change:transform;transition:translate .8s cubic-bezier(.34,1.4,.64,1)}
+.playing #disc{translate:calc(var(--s)*.26)}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b></header>
 <section id="lists" hidden>
@@ -270,27 +275,41 @@ function tab() {
     iconLink.href = href;
   }
 }
-// the record slides out upright, turns once it is out, and finishes its turn before it slides back
-let angle = 0, outAt = 0, last = 0, spin = 0;
+// the record slides out upright, turns once it is out, and finishes its turn before it slides back.
+// The turning is a Web Animation: the graphics chip draws it at the screen's full frame rate.
+let spinState = 'in', anim = null, spinTimer;
+const rotation = (from, to) => [{transform: `rotate(${from}deg)`}, {transform: `rotate(${to}deg)`}];
+function angleNow() {
+  if (!anim) return 0;
+  const k = anim.effect.getComputedTiming().progress || 0;
+  return anim.from + (360 - anim.from) * k;
+}
+function play360(from) {
+  anim?.cancel();
+  anim = $('disc').animate(rotation(0, 360), {duration: 5000, iterations: Infinity});
+  anim.currentTime = from / 360 * 5000;
+  anim.from = 0;
+  spinState = 'spin';
+}
 function turn() {
-  if (!au.paused && !$('song').classList.contains('playing')) { $('song').classList.add('playing'); outAt = performance.now(); }
-  if (!spin) { last = performance.now(); spin = requestAnimationFrame(step); }
-}
-function step(now) {
-  const dt = Math.max(0, Math.min(.05, (now - last) / 1000)), left = au.duration - au.currentTime;
   // near the end of the demo it already heads home
-  const on = !au.paused && !(left < 2.2);
-  last = now;
-  if (on) { if (now - outAt > 800) angle = (angle + 72 * dt) % 360; }
-  else if (angle) {
-    const rest = 360 - angle, move = Math.max(90, rest * 2.5) * dt;
-    angle = move >= rest ? 0 : angle + move;
+  const on = !au.paused && !(au.duration - au.currentTime < 2.2);
+  if (on && spinState === 'in') {
+    $('song').classList.add('playing');
+    spinState = 'out';
+    spinTimer = setTimeout(() => play360(0), 800);
+  } else if (on && spinState === 'home') play360(angleNow());
+  else if (!on && spinState === 'out') unturn();
+  else if (!on && spinState === 'spin') {
+    const from = angleNow();
+    anim.cancel();
+    anim = $('disc').animate(rotation(from, 360), {duration: Math.max(250, (360 - from) / 360 * 1300), easing: 'cubic-bezier(.4,.2,.4,1)'});
+    anim.from = from;
+    anim.onfinish = unturn;
+    spinState = 'home';
   }
-  $('disc').style.transform = `rotate(${angle}deg)`;
-  if (!on && !angle) { $('song').classList.remove('playing'); spin = 0; }
-  else spin = requestAnimationFrame(step);
 }
-function unturn() { cancelAnimationFrame(spin); spin = angle = 0; $('disc').style.transform = ''; $('song').classList.remove('playing'); }
+function unturn() { clearTimeout(spinTimer); anim?.cancel(); anim = null; spinState = 'in'; $('song').classList.remove('playing'); }
 const au = $('preview'), toggle = () => au.paused ? au.play() : au.pause();
 $('play').onclick = toggle;
 au.onplay = au.onpause = () => {
@@ -300,6 +319,7 @@ au.onplay = au.onpause = () => {
   turn();
 };
 au.ontimeupdate = () => {
+  turn();
   $('seek').value = au.currentTime / au.duration * 100 || 0;
   $('seek').style.setProperty('--p', $('seek').value + '%');
   $('now').textContent = '0:' + String(Math.floor(au.currentTime)).padStart(2, '0');
