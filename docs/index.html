@@ -26,7 +26,18 @@ audio{width:100%;margin-top:16px}
 #list img{width:52px;height:52px;border-radius:10px}
 footer{text-align:center;margin:32px 0 12px}[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body><main>
+body{background:#14123a radial-gradient(circle at 50% 0,#4a2f7d,transparent 60%) no-repeat}
+#bg{position:fixed;inset:-60px;z-index:-1;background:center/cover;filter:blur(60px) brightness(.4)}
+#song{background:#ffffff12;border:1px solid #ffffff22;border-radius:32px;padding:24px 18px;backdrop-filter:blur(20px);animation:up .6s both}
+.big{display:block;width:100%;text-align:center;padding:15px;margin-top:12px;font-size:1.1rem}
+footer{margin-top:4px}footer .btn{margin-top:0}
+#player{display:flex;align-items:center;gap:12px;margin-top:18px}
+#play{flex:none;width:58px;height:58px;border-radius:50%;padding:0;font-size:20px}
+#player div{flex:1}#seek{width:100%;padding:0;accent-color:#ff7ab6}
+#time{font-size:.85rem;display:flex;justify-content:space-between}
+#embed iframe{width:100%;border:0;border-radius:18px;margin-top:18px}
+#song:not(.playing) #disc{animation-play-state:paused}
+</style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b><a class="btn dl">Get the app</a></header>
 <form id="form"><input id="q" type="search" placeholder="Search a song or artist" aria-label="Search songs"><button class="btn pink">Search</button></form>
 <div id="list" aria-live="polite"></div>
@@ -34,11 +45,16 @@ footer{text-align:center;margin:32px 0 12px}[hidden]{display:none!important}
 <div id="stage"><div id="disc"></div><div id="cover">♪</div></div>
 <h1 id="title" dir="auto">Your music, one link away</h1>
 <p id="artist" class="muted" dir="auto">A music player for Android</p><p id="info" class="muted"></p>
-<audio id="preview" controls hidden></audio>
-<div class="row"><a id="open" class="btn pink" hidden>Open in Skylo</a><button id="share" class="btn" hidden>Share</button></div>
+<audio id="preview"></audio>
+<div id="player" hidden><button id="play" class="btn pink" aria-label="Play">▶</button><div>
+<input id="seek" type="range" min="0" max="100" value="0" aria-label="Seek"><p id="time" class="muted"><span id="now">0:00</span><span>30s preview</span></p></div></div>
+<button id="full" class="btn big" hidden>Play full song</button>
+<div id="embed"></div>
+<a id="open" class="btn pink big" hidden>Open in Skylo app</a>
+<div class="row"><button id="share" class="btn" hidden>Share</button></div>
 <div id="places" class="row"></div>
 </section>
-<footer><a class="btn pink dl">Download Skylo for Android</a><p id="ver" class="muted"></p></footer>
+<footer><a class="btn big dl">Download Skylo for Android</a><p id="ver" class="muted"></p></footer>
 </main><script>
 const REPO = location.hostname.split('.')[0] + '/' + (location.pathname.split('/')[1] || location.hostname);
 const APK = `https://github.com/${REPO}/releases/latest/download/Music.apk`;
@@ -50,18 +66,53 @@ const itunes = (term, limit) => fetch(`https://itunes.apple.com/search?media=mus
   .then(r => r.json()).then(d => d.results);
 const norm = s => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 let current;
+// full song, only through the official YouTube / SoundCloud players
+function embed(u) {
+  $('embed').textContent = '';
+  $('full').hidden = false;
+  $('full').onclick = () => window.open(`https://www.youtube.com/results?search_query=${enc($('title').textContent + ' ' + $('artist').textContent)}`, '_blank', 'noopener');
+  if (!u) return;
+  const yt = u.match(/^https:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)|youtu\.be\/)([\w-]{11})/);
+  const src = yt ? `https://www.youtube.com/embed/${yt[1]}?autoplay=1`
+    : /^https:\/\/(www\.|m\.)?soundcloud\.com\//.test(u) ? `https://w.soundcloud.com/player/?url=${enc(u)}&color=ff7ab6&auto_play=true` : '';
+  if (src) $('full').onclick = () => {
+    $('preview').pause(); $('full').hidden = true;
+    $('embed').append(Object.assign(document.createElement('iframe'), {src, height: yt ? 220 : 166, title: 'Full song player', allow: 'autoplay; encrypted-media; fullscreen'}));
+  };
+}
+const au = $('preview'), toggle = () => au.paused ? au.play() : au.pause();
+$('play').onclick = toggle;
+au.onplay = au.onpause = () => {
+  $('play').textContent = au.paused ? '▶' : '❚❚';
+  $('play').ariaLabel = au.paused ? 'Play' : 'Pause';
+  $('song').classList.toggle('playing', !au.paused);
+};
+au.ontimeupdate = () => {
+  $('seek').value = au.currentTime / au.duration * 100 || 0;
+  $('now').textContent = '0:' + String(Math.floor(au.currentTime)).padStart(2, '0');
+};
+$('seek').oninput = () => { if (au.duration) au.currentTime = $('seek').value / 100 * au.duration; };
+if ('mediaSession' in navigator) {
+  navigator.mediaSession.setActionHandler('play', toggle);
+  navigator.mediaSession.setActionHandler('pause', toggle);
+}
 function details(m) {
   if (current !== m.key) return;
   $('cover').style.backgroundImage = `url("${m.artworkUrl100.replace('100x100', '600x600')}")`;
   $('cover').textContent = '';
+  $('bg').style.backgroundImage = $('cover').style.backgroundImage;
   $('info').textContent = [m.collectionName, m.primaryGenreName, (m.releaseDate || '').slice(0, 4)].filter(Boolean).join(', ');
-  if (m.previewUrl) { $('preview').src = m.previewUrl; $('preview').hidden = false; }
+  if (m.previewUrl) { $('preview').src = m.previewUrl; $('player').hidden = false; }
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({title: m.trackName, artist: m.artistName,
+    album: m.collectionName, artwork: [{src: m.artworkUrl100.replace('100x100', '512x512'), sizes: '512x512'}]});
 }
 function show(t, a, u, match) {
   const key = current = t + '|' + a;
   $('title').textContent = t; $('artist').textContent = a; $('info').textContent = '';
   $('cover').style.backgroundImage = ''; $('cover').textContent = '♪';
-  $('preview').pause(); $('preview').hidden = true;
+  $('preview').pause(); $('preview').removeAttribute('src'); $('player').hidden = true;
+  $('bg').style.backgroundImage = ''; $('seek').value = 0; $('now').textContent = '0:00';
+  embed(u);
   $('song').classList.add('ready');
   const data = `t=${enc(t)}&a=${enc(a)}`;
   $('open').href = /Android/i.test(navigator.userAgent)
@@ -76,8 +127,10 @@ function show(t, a, u, match) {
   $('places').replaceChildren(...Object.entries(places).map(([name, url]) =>
     Object.assign(document.createElement('a'), {className: 'btn', textContent: name, href: url, target: '_blank', rel: 'noopener'})));
   if (match) details({...match, key});
-  else itunes(`${t} ${a}`, 5).then(r => {
-    const m = r.find(x => norm(x.trackName).includes(norm(t)) || norm(t).includes(norm(x.trackName)));
+  else itunes(`${t} ${a}`, 15).then(r => {
+    const score = x => (norm(x.trackName) === norm(t) ? 4 : norm(x.trackName).includes(norm(t)) ? 1 : -9)
+      + (norm(x.artistName).includes(norm(a)) ? 2 : 0) - (/remix|live|karaoke|cover/i.test(x.trackName + x.collectionName) ? 1 : 0);
+    const m = r.filter(x => score(x) > 0).sort((x, y) => score(y) - score(x))[0];
     if (m) details({...m, key});
   }).catch(() => {});
 }
