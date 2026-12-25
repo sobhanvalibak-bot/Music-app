@@ -157,6 +157,7 @@ footer{margin-top:8px}
 .playing #stage{translate:calc(var(--s)*-.13)}
 #disc,.ready #disc,.playing #disc{left:calc(var(--s)*.3);will-change:transform;transition:translate .8s cubic-bezier(.34,1.4,.64,1)}
 .playing #disc{translate:calc(var(--s)*.26)}
+.card.tinted{background:color-mix(in srgb,var(--accent) 24%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b></header>
 <section id="lists" hidden>
@@ -350,7 +351,7 @@ if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('pause', toggle);
 }
 function paint(h, sat) {
-  if (list?.album) return;
+  if (tones.length || (list ? list.album || mix : false)) return;
   const root = (list ? list.open : document.documentElement)?.style, deep = `hsl(${h} ${Math.min(sat, 50)}% 13%)`;
   if (!root) return;
   if (h === undefined) { root.removeProperty('--accent'); root.removeProperty('--deep'); }
@@ -431,7 +432,7 @@ function links(t, a, u) {
   $('open').href = /Android/i.test(navigator.userAgent)
     ? `intent://song?${data}#Intent;scheme=skylo;package=com.example.musicapp;S.browser_fallback_url=${enc(APK)};end`
     : `skylo://song?${data}`;
-  const query = '?' + data + (u ? '&u=' + enc(u) : '');
+  const query = '?' + data + (u ? '&u=' + enc(u) : '') + (colourCode ? '&c=' + colourCode : '');
   songUrl = new URL(query, location.href).href;
   if (!list) history.replaceState(null, '', query);
   const s = enc(`${t} ${a}`.trim());
@@ -473,6 +474,18 @@ function show(t, a, u, match) {
 $('share').onclick = () => navigator.share ? navigator.share({url: songUrl}).catch(() => {})
   : navigator.clipboard.writeText(songUrl).then(() => $('share').lastChild.textContent = 'Link copied');
 const p = new URLSearchParams(location.search);
+// c in the link picks the colours: "a855f7" one colour, "a855f7,000000" colour and background,
+// "mix" a different colour for every card. Without c the colours come from the covers, as before.
+const mix = p.get('c') === 'mix';
+const tones = (p.get('c') || '').split(',').filter(x => /^[0-9a-f]{6}$/i.test(x)).slice(0, 2).map(x => '#' + x);
+const colourCode = mix ? 'mix' : tones.map(x => x.slice(1)).join(',');
+if (tones.length) {
+  const root = document.documentElement.style, deep = tones[1] || `color-mix(in srgb,${tones[0]} 18%,#000)`;
+  root.setProperty('--accent', tones[0]);
+  root.setProperty('--deep', deep);
+  document.querySelector('meta[name=theme-color]').content = tones[1] || tones[0];
+  $('bg').style.display = 'none';
+}
 // a shared playlist / album: its songs are deflated "title TAB artist" lines in z
 async function unpack(z) {
   const bytes = Uint8Array.from(atob(z.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -510,6 +523,7 @@ async function closeCard() {
   au.removeAttribute('src');
   el.classList.remove('open', 'closing');
   el.removeAttribute('style');
+  el.tone?.();
   el.querySelector('.head').setAttribute('aria-expanded', 'false');
   $('song').hidden = true;
   move.cancel();
@@ -590,6 +604,10 @@ async function showList(name, z) {
   $('copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => $('copy').textContent = 'Copied')
     .catch(() => $('link').select());
   const cards = songs.map(([t, a = '']) => card(t, a));
+  if (mix && !tones.length) cards.forEach((c, i) => {
+    c.classList.add('tinted');
+    (c.tone = () => colour(c, [(275 + i * 47) % 360, 75]))();
+  });
   $('tracks').replaceChildren(...cards);
   if (!cards.length) return;
   // songs are looked up as they come near the screen
@@ -608,7 +626,7 @@ async function showList(name, z) {
   $('lcover').textContent = '';
   list.icon = m.artworkUrl100.replace('100x100', '192x192');
   if (au.paused) iconLink.href = list.icon;
-  hueOf(m.artworkUrl100).then(c => c && colour(document.documentElement, c));
+  if (!tones.length) hueOf(m.artworkUrl100).then(c => c && colour(document.documentElement, c));
 }
 if (p.get('z')) showList(p.get('n') || 'Shared playlist', p.get('z'));
 else if (p.get('t')) show(p.get('t'), p.get('a') || '', p.get('u'));
