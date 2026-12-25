@@ -250,9 +250,25 @@ function embed(u) {
     $('embed').append(Object.assign(document.createElement('iframe'), {src, height: yt ? 220 : 166, title: 'Full song player', allow: 'autoplay; encrypted-media; fullscreen'}));
   };
 }
+// the tab: its name and icon follow the song that is playing
+let songArt = '', iconLink = document.querySelector('link[rel~="icon"]');
+if (!iconLink) iconLink = document.head.appendChild(Object.assign(document.createElement('link'), {rel: 'icon'}));
+const appIcon = iconLink.getAttribute('href') || 'data:,';
+function tab() {
+  const playing = !au.paused, t = $('title').textContent, a = $('artist').textContent;
+  // a list keeps its own name and cover until a demo plays
+  const own = list && !playing;
+  document.title = own ? list.name : (playing ? '▶ ' : '') + (a ? `${t} – ${a}` : t);
+  const href = (own ? list.icon : songArt || list?.icon) || appIcon;
+  if (iconLink.getAttribute('href') !== href) {
+    iconLink.removeAttribute('type'); iconLink.removeAttribute('sizes');
+    iconLink.href = href;
+  }
+}
 const au = $('preview'), toggle = () => au.paused ? au.play() : au.pause();
 $('play').onclick = toggle;
 au.onplay = au.onpause = () => {
+  tab();
   $('play').textContent = au.paused ? '▶' : '❚❚';
   $('play').ariaLabel = au.paused ? 'Play' : 'Pause';
   $('song').classList.toggle('playing', !au.paused);
@@ -346,6 +362,8 @@ function pctEnd(done) {
 }
 function details(m) {
   if (current !== m.key) return;
+  songArt = m.artworkUrl100.replace('100x100', '192x192');
+  tab();
   $('cover').style.backgroundImage = `url("${m.artworkUrl100.replace('100x100', '600x600')}")`;
   $('cover').textContent = '';
   const picture = new Image();
@@ -383,9 +401,10 @@ function show(t, a, u, match) {
   [t, a] = clean(t, a);
   const key = current = t + '|' + a;
   $('title').textContent = t; $('artist').textContent = a; $('info').textContent = '';
-  document.title = a ? `${t} – ${a}` : t;
   $('cover').style.backgroundImage = ''; $('cover').textContent = '♪';
+  songArt = '';
   $('preview').pause(); $('preview').removeAttribute('src'); $('player').hidden = true;
+  tab();
   $('disc').style.backgroundImage = ''; if (!list) $('bg').style.backgroundImage = ''; $('seek').value = 0; $('seek').style.setProperty('--p', '0%'); $('now').textContent = '0:00';
   paint();
   embed(u);
@@ -397,7 +416,7 @@ function show(t, a, u, match) {
   else lookup(t, a).then(m => {
     if (current !== key) return;
     if (!m) return pctEnd(false);
-    if (!a) { $('artist').textContent = m.artistName; document.title = `${t} – ${m.artistName}`; links(t, m.artistName, u); }
+    if (!a) { $('artist').textContent = m.artistName; links(t, m.artistName, u); }
     details({...m, key});
   });
 }
@@ -445,7 +464,9 @@ async function closeCard() {
   $('song').hidden = true;
   move.cancel();
   list.open = null;
+  songArt = '';
   document.title = list.name;
+  iconLink.href = list.icon || appIcon;
 }
 function card(t, a) {
   [t, a] = clean(t, a);
@@ -535,6 +556,8 @@ async function showList(name, z) {
   if (!m?.artworkUrl100) return;
   $('lcover').style.backgroundImage = $('bg').style.backgroundImage = `url("${big(m)}")`;
   $('lcover').textContent = '';
+  list.icon = m.artworkUrl100.replace('100x100', '192x192');
+  if (au.paused) iconLink.href = list.icon;
   hueOf(m.artworkUrl100).then(c => c && colour(document.documentElement, c));
 }
 if (p.get('z')) showList(p.get('n') || 'Shared playlist', p.get('z'));
