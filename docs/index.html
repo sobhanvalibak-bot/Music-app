@@ -133,13 +133,18 @@ footer{margin-top:8px}
 .head{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:0;text-align:start;cursor:pointer}
 .art{flex:none;width:58px;height:58px;border-radius:13px;background:var(--accent) center/cover;display:grid;place-items:center;font-size:26px;color:var(--deep)}
 .names{flex:1;min-width:0}.names b,.names small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.card.open{background:linear-gradient(color-mix(in srgb,var(--accent) 30%,var(--deep)),var(--deep))}
-.card #song{background:none;border:0;padding:14px 4px 4px;backdrop-filter:none}
+.card{position:relative;isolation:isolate}
+.card::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:linear-gradient(color-mix(in srgb,var(--accent) 30%,var(--deep)),var(--deep));opacity:0;transition:opacity .38s}
+.card.open:not(.closing)::before{opacity:1}
+.card #song{animation:none;background:none;border:0;padding:14px 4px 4px;backdrop-filter:none}
 .card #stage{--s:min(200px,46vw);margin:0 auto 14px}.card #info{margin:0;padding-bottom:14px}
 .card #song .btn:not(.pink){background:color-mix(in srgb,var(--accent) 28%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
 .card #song .pink{color:var(--deep)}
 #lshare{width:100%;height:42px;margin-top:8px;font-weight:700}
 #linkbox{display:flex;gap:8px;margin-top:8px}#link{padding:8px 14px;-webkit-user-select:text;user-select:text}
+/* the arrow that says a card opens */
+.head::after{content:"";flex:none;width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,var(--accent) 28%,#ffffff14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center/18px no-repeat;transition:transform .3s}
+.card.open:not(.closing) .head::after{transform:rotate(180deg)}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b></header>
 <section id="lists" hidden>
@@ -392,17 +397,31 @@ function colour(el, [h, sat]) {
 }
 const big = m => m.artworkUrl100.replace('100x100', '600x600');
 // one card is open at a time; the single-song view (same player, links and buttons) moves into it
-function closeCard() {
+// the card folds open, and closes with the same movement backwards
+function fold(open) {
+  const box = $('song'), css = getComputedStyle(box);
+  const full = {height: box.offsetHeight + 'px', paddingTop: css.paddingTop, paddingBottom: css.paddingBottom, opacity: 1, transform: 'none'};
+  const none = {height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0, transform: 'translateY(14px)'};
+  box.style.overflow = 'hidden';
+  const move = box.animate(open ? [none, full] : [full, none],
+    {duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 380, easing: 'ease', fill: open ? 'none' : 'forwards'});
+  return move.finished.then(() => { box.style.overflow = ''; return move; });
+}
+let busy = false;
+async function closeCard() {
   const el = list.open;
   if (!el) return;
+  el.classList.add('closing');
   silence();
+  const move = await fold(false);
   $('embed').textContent = '';
   current = null;
   au.removeAttribute('src');
-  el.classList.remove('open');
+  el.classList.remove('open', 'closing');
   el.removeAttribute('style');
   el.querySelector('.head').setAttribute('aria-expanded', 'false');
   $('song').hidden = true;
+  move.cancel();
   list.open = null;
   document.title = list.name;
 }
@@ -414,10 +433,12 @@ function card(t, a) {
   const q = x => el.querySelector(x);
   q('b').textContent = t;
   q('small').textContent = a;
-  q('.head').onclick = () => {
+  q('.head').onclick = async () => {
+    if (busy) return;
+    busy = true;
     const was = list.open === el;
-    closeCard();
-    if (was) return;
+    await closeCard();
+    if (was) return busy = false;
     list.open = el;
     el.classList.add('open');
     q('.head').setAttribute('aria-expanded', 'true');
@@ -425,6 +446,8 @@ function card(t, a) {
     $('song').hidden = false;
     autoplay = true;
     show(t, a, null);
+    await fold(true);
+    busy = false;
     el.scrollIntoView({behavior: 'smooth', block: 'start'});
   };
   el.load = async () => {
