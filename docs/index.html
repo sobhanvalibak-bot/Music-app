@@ -105,6 +105,22 @@ main{flex:1;display:flex;flex-direction:column;width:100%}
 #player{margin-top:0}
 #open{margin-top:14px}#actions{margin-top:14px;gap:12px}#places{margin-top:14px;gap:12px}
 footer{margin-top:12px}
+/* every button the same size, closer together */
+#open,#actions .btn,#places .btn,footer .btn{height:42px;padding:0 10px;margin:0;border-radius:99px;font-size:.85rem;font-weight:700;display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px}
+#open,footer .btn{width:100%}
+#open{margin-top:8px}#actions,#places{margin-top:8px;gap:8px}
+#open img,#places img,#actions img,#actions svg{width:20px;height:20px;border-radius:6px}
+footer{margin-top:8px}
+/* the seek bar sits level with the middle of the play button; the time hangs under it */
+#player{padding:8px 16px 8px 8px}#player div{position:relative}
+#seek{margin:0}#time{position:absolute;top:calc(100% + 4px);left:0;right:0}
+/* a flash of light running across "Open in Skylo" */
+#open{position:relative;overflow:hidden;animation:glow 2.6s ease-in-out infinite}
+#open::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-35%;width:25%;background:linear-gradient(90deg,#fff0,#ffffffe6,#fff0);transform:skewX(-20deg);animation:shine 2.6s ease-in-out infinite;pointer-events:none}
+@keyframes shine{0%,35%{left:-35%}75%,100%{left:130%}}
+@keyframes glow{0%,35%,100%{box-shadow:0 0 6px color-mix(in srgb,var(--accent) 35%,transparent)}55%{box-shadow:0 0 22px var(--accent)}}
+@media(prefers-reduced-motion:reduce){#open::after{display:none}}
+#actions{display:grid;grid-template-columns:1fr 1fr}#full[hidden]+#share{grid-column:1/-1}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b></header>
 <section id="song">
@@ -242,7 +258,7 @@ function tint(url, key) {
   };
   img.src = url;
 }
-// Browsers allow sound and full screen only after a touch; playing also stops other apps' music
+// Browsers allow sound only after a touch; playing also stops other apps' music
 let touched = false, autoplay = true;
 function start() {
   if (autoplay && $('preview').src) $('preview').play().then(() => autoplay = false).catch(() => {});
@@ -250,7 +266,6 @@ function start() {
 document.addEventListener('click', e => {
   if (touched || e.target.closest('a,#share,#full')) return;
   touched = true;
-  document.documentElement.requestFullscreen?.({navigationUI: 'hide'}).catch(() => {});
   if (e.target.closest('#play,#seek')) autoplay = false; else start();
 });
 function details(m) {
