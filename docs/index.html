@@ -121,7 +121,6 @@ footer{margin-top:8px}
 @keyframes glow{0%,35%,100%{box-shadow:0 0 6px color-mix(in srgb,var(--accent) 35%,transparent)}55%{box-shadow:0 0 11px color-mix(in srgb,var(--accent) 55%,transparent)}}
 @media(prefers-reduced-motion:reduce){#open::after{display:none}}
 /* the sleeve has a half-round cut at its right edge, where the middle of the record shows */
-#stage::after{content:"";position:absolute;z-index:1;left:0;top:0;width:var(--s);height:var(--s);border-radius:18px;box-shadow:8px 0 18px #08071ccc,0 14px 30px #08071c99;pointer-events:none}
 #cover{box-shadow:none;-webkit-mask:radial-gradient(circle at 100% 50%,#0000 calc(var(--s)*.1),#000 calc(var(--s)*.1 + 1px));mask:radial-gradient(circle at 100% 50%,#0000 calc(var(--s)*.1),#000 calc(var(--s)*.1 + 1px))}
 /* the script turns the record, so that it leaves and returns upright */
 #disc{animation:none}
