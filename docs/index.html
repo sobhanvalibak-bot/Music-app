@@ -127,18 +127,27 @@ footer{margin-top:8px}
 #add{height:46px;margin-top:12px;border-radius:99px;display:flex;align-items:center;justify-content:center;font-weight:700;position:relative;overflow:hidden;animation:glow 2.6s ease-in-out infinite}
 #add::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-35%;width:25%;background:linear-gradient(90deg,#fff0,#ffffffe6,#fff0);transform:skewX(-20deg);animation:shine 2.6s ease-in-out infinite;pointer-events:none}
 @media(prefers-reduced-motion:reduce){#add::after{display:none}}
-#tracks{margin-top:12px;display:grid;gap:8px}
-#tracks button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;padding:8px 14px;border-radius:16px;background:#ffffff14;border:1px solid #ffffff30;cursor:pointer}
-#tracks i{font-style:normal;width:24px;flex:none;text-align:center;color:#bcb8ee}
-#tracks span{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#tracks small{display:block;color:#bcb8ee;overflow:hidden;text-overflow:ellipsis}
 #back{margin-bottom:8px;align-self:flex-start;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tracks{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.card{border-radius:22px;padding:8px;background:#ffffff14;border:1px solid #ffffff30;transition:background .35s}
+.head{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;padding:0;text-align:start;cursor:pointer}
+.art{flex:none;width:58px;height:58px;border-radius:13px;background:var(--accent) center/cover;display:grid;place-items:center;font-size:26px;color:var(--deep)}
+.names{flex:1;min-width:0}.names b,.names small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.card.open{background:linear-gradient(color-mix(in srgb,var(--accent) 30%,var(--deep)),var(--deep))}
+.card #song{background:none;border:0;padding:14px 4px 4px;backdrop-filter:none}
+.card #stage{--s:min(200px,46vw);margin:0 auto 14px}.card #info{margin:0;padding-bottom:14px}
+.card #song .btn:not(.pink){background:color-mix(in srgb,var(--accent) 28%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+.card #song .pink{color:var(--deep)}
+#lshare{width:100%;height:42px;margin-top:8px;font-weight:700}
+#linkbox{display:flex;gap:8px;margin-top:8px}#link{padding:8px 14px;-webkit-user-select:text;user-select:text}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b></header>
 <section id="lists" hidden>
 <div id="lcover">♪</div>
 <h1 id="lname" dir="auto"></h1><p id="lcount" class="muted"></p>
 <a id="add" class="btn pink">Add to Skylo</a>
+<button id="lshare" class="btn">Share</button>
+<div id="linkbox" hidden><input id="link" readonly aria-label="Link" dir="ltr"><button id="copy" class="btn pink">Copy</button></div>
 <div id="tracks"></div>
 </section>
 <section id="song">
@@ -272,19 +281,20 @@ if ('mediaSession' in navigator) {
   navigator.mediaSession.setActionHandler('pause', toggle);
 }
 function paint(h, sat) {
-  const root = document.documentElement.style, deep = `hsl(${h} ${Math.min(sat, 50)}% 13%)`;
+  if (list?.album) return;
+  const root = (list ? list.open : document.documentElement)?.style, deep = `hsl(${h} ${Math.min(sat, 50)}% 13%)`;
+  if (!root) return;
   if (h === undefined) { root.removeProperty('--accent'); root.removeProperty('--deep'); }
   else { root.setProperty('--accent', `hsl(${h} ${sat}% 70%)`); root.setProperty('--deep', deep); }
-  document.querySelector('meta[name=theme-color]').content = h === undefined ? '#14123a' : deep;
+  if (!list) document.querySelector('meta[name=theme-color]').content = h === undefined ? '#14123a' : deep;
 }
-function tint(url, key) {
+const hueOf = url => new Promise(done => {
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.onload = () => {
-    if (current !== key) return;
     const c = Object.assign(document.createElement('canvas'), {width: 24, height: 24}).getContext('2d');
     c.drawImage(img, 0, 0, 24, 24);
-    let d; try { d = c.getImageData(0, 0, 24, 24).data; } catch { return; }
+    let d; try { d = c.getImageData(0, 0, 24, 24).data; } catch { return done(); }
     // the hue that carries the most colour wins
     const hues = Array.from({length: 24}, () => 0);
     for (let i = 0; i < d.length; i += 4) {
@@ -294,9 +304,13 @@ function tint(url, key) {
       hues[Math.floor(((h * 60 + 360) % 360) / 15)] += range;
     }
     const top = Math.max(...hues);
-    paint(top ? hues.indexOf(top) * 15 + 7 : 220, top ? 85 : 15);
+    done([top ? hues.indexOf(top) * 15 + 7 : 220, top ? 85 : 15]);
   };
+  img.onerror = () => done();
   img.src = url;
+});
+function tint(url, key) {
+  hueOf(url).then(c => { if (c && current === key) paint(...c); });
 }
 // Browsers allow sound only after a touch; playing also stops other apps' music
 let touched = false, autoplay = true;
@@ -312,7 +326,8 @@ function details(m) {
   if (current !== m.key) return;
   $('cover').style.backgroundImage = `url("${m.artworkUrl100.replace('100x100', '600x600')}")`;
   $('cover').textContent = '';
-  $('bg').style.backgroundImage = $('disc').style.backgroundImage = $('cover').style.backgroundImage;
+  $('disc').style.backgroundImage = $('cover').style.backgroundImage;
+  if (!list) $('bg').style.backgroundImage = $('cover').style.backgroundImage;
   $('info').textContent = [m.collectionName, m.primaryGenreName, (m.releaseDate || '').slice(0, 4)].filter(Boolean).join(', ');
   if (m.previewUrl) { $('preview').src = m.previewUrl; $('player').hidden = false; start(); }
   tint(m.artworkUrl100, m.key);
@@ -346,7 +361,7 @@ function show(t, a, u, match) {
   document.title = a ? `${t} – ${a}` : t;
   $('cover').style.backgroundImage = ''; $('cover').textContent = '♪';
   $('preview').pause(); $('preview').removeAttribute('src'); $('player').hidden = true;
-  $('bg').style.backgroundImage = $('disc').style.backgroundImage = ''; $('seek').value = 0; $('seek').style.setProperty('--p', '0%'); $('now').textContent = '0:00';
+  $('disc').style.backgroundImage = ''; if (!list) $('bg').style.backgroundImage = ''; $('seek').value = 0; $('seek').style.setProperty('--p', '0%'); $('now').textContent = '0:00';
   paint();
   embed(u);
   $('song').classList.add('ready');
@@ -368,51 +383,89 @@ async function unpack(z) {
   const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   return text.split('\n').map(l => l.split('\t')).filter(x => x[0]);
 }
-function backToList() {
+const APPLINK = (host, data) => /Android/i.test(navigator.userAgent)
+  ? `intent://${host}?${data}#Intent;scheme=skylo;package=com.example.musicapp;S.browser_fallback_url=${enc(APK)};end`
+  : `skylo://${host}?${data}`;
+function colour(el, [h, sat]) {
+  el.style.setProperty('--accent', `hsl(${h} ${sat}% 70%)`);
+  el.style.setProperty('--deep', `hsl(${h} ${Math.min(sat, 50)}% 13%)`);
+}
+const big = m => m.artworkUrl100.replace('100x100', '600x600');
+// one card is open at a time; the single-song view (same player, links and buttons) moves into it
+function closeCard() {
+  const el = list.open;
+  if (!el) return;
   silence();
   $('embed').textContent = '';
   current = null;
-  $('preview').removeAttribute('src');
-  $('song').hidden = true; $('lists').hidden = false;
+  au.removeAttribute('src');
+  el.classList.remove('open');
+  el.removeAttribute('style');
+  el.querySelector('.head').setAttribute('aria-expanded', 'false');
+  $('song').hidden = true;
+  list.open = null;
   document.title = list.name;
-  paint();
-  $('bg').style.backgroundImage = $('lcover').style.backgroundImage;
+}
+function card(t, a) {
+  [t, a] = clean(t, a);
+  const el = document.createElement('article');
+  el.className = 'card';
+  el.innerHTML = '<button class="head" aria-expanded="false"><span class="art">♪</span><span class="names" dir="auto"><b></b><small class="muted"></small></span></button>';
+  const q = x => el.querySelector(x);
+  q('b').textContent = t;
+  q('small').textContent = a;
+  q('.head').onclick = () => {
+    const was = list.open === el;
+    closeCard();
+    if (was) return;
+    list.open = el;
+    el.classList.add('open');
+    q('.head').setAttribute('aria-expanded', 'true');
+    el.append($('song'));
+    $('song').hidden = false;
+    autoplay = true;
+    show(t, a, null);
+    el.scrollIntoView({behavior: 'smooth', block: 'start'});
+  };
+  el.load = async () => {
+    const m = await lookup(t, a).catch(() => null);
+    if (!m) return;
+    // one line under the name: singer, album, year
+    q('small').textContent = [a || m.artistName, m.collectionName, (m.releaseDate || '').slice(0, 4)].filter(Boolean).join(', ');
+    if (m.artworkUrl100) {
+      q('.art').style.backgroundImage = `url("${big(m)}")`;
+      q('.art').textContent = '';
+    }
+  };
+  return el;
 }
 async function showList(name, z) {
   $('song').hidden = true; $('lists').hidden = false;
   $('lname').textContent = document.title = name;
   let songs;
   try { songs = await unpack(z); } catch { $('lcount').textContent = 'This link could not be read'; $('add').hidden = true; return; }
-  list = {name};
-  $('lcount').textContent = `${songs.length} songs`;
-  const data = `n=${enc(name)}&z=${z}`;
-  $('add').href = /Android/i.test(navigator.userAgent)
-    ? `intent://list?${data}#Intent;scheme=skylo;package=com.example.musicapp;S.browser_fallback_url=${enc(APK)};end`
-    : `skylo://list?${data}`;
-  $('tracks').replaceChildren(...songs.map(([t, a = ''], i) => {
-    const row = document.createElement('button'), text = document.createElement('span');
-    text.dir = 'auto';
-    text.append(t, Object.assign(document.createElement('small'), {textContent: a}));
-    row.append(Object.assign(document.createElement('i'), {textContent: i + 1}), text);
-    // every song opens with the same player and buttons as a single song link
-    row.onclick = () => {
-      $('lists').hidden = true; $('song').hidden = false;
-      $('back').hidden = false; $('back').textContent = '‹ ' + name;
-      autoplay = true;
-      show(t, a, null);
-      scrollTo(0, 0);
-    };
-    return row;
-  }));
-  $('back').onclick = backToList;
-  // the cover of the first song stands for the list
-  if (!songs.length) return;
+  list = {name, album: p.get('k') === 'a'};
+  $('lcount').textContent = `${list.album ? 'Album' : 'Playlist'}, ${songs.length} songs`;
+  $('add').href = APPLINK('list', `n=${enc(name)}&z=${z}` + (list.album ? '&k=a' : ''));
+  $('lshare').textContent = list.album ? 'Share album' : 'Share playlist';
+  $('lshare').onclick = () => { $('linkbox').hidden = !$('linkbox').hidden; $('link').value = location.href; };
+  $('copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => $('copy').textContent = 'Copied')
+    .catch(() => $('link').select());
+  const cards = songs.map(([t, a = '']) => card(t, a));
+  $('tracks').replaceChildren(...cards);
+  if (!cards.length) return;
+  // songs are looked up as they come near the screen
+  const seen = new IntersectionObserver(found => found.forEach(f => {
+    if (f.isIntersecting) { seen.unobserve(f.target); f.target.load(); }
+  }), {rootMargin: '600px'});
+  cards.slice(1).forEach(c => seen.observe(c));
+  cards[0].load();
+  // the first song's cover gives the page its picture and colour
   const m = await lookup(songs[0][0], songs[0][1] || '').catch(() => null);
-  if (m && m.artworkUrl100) {
-    $('lcover').style.backgroundImage = `url("${m.artworkUrl100.replace('100x100', '600x600')}")`;
-    $('lcover').textContent = '';
-    if (!$('lists').hidden) $('bg').style.backgroundImage = $('lcover').style.backgroundImage;
-  }
+  if (!m?.artworkUrl100) return;
+  $('lcover').style.backgroundImage = $('bg').style.backgroundImage = `url("${big(m)}")`;
+  $('lcover').textContent = '';
+  hueOf(m.artworkUrl100).then(c => c && colour(document.documentElement, c));
 }
 if (p.get('z')) showList(p.get('n') || 'Shared playlist', p.get('z'));
 else if (p.get('t')) show(p.get('t'), p.get('a') || '', p.get('u'));
