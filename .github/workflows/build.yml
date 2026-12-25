@@ -2,6 +2,8 @@ name: Build APK and Auto Release
 
 on:
   push:
+    paths-ignore:
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -40,27 +42,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          f=$(find . \
-            -name settings.gradle.kts \
-            -not -path './.git/*' \
-            -not -path './_unzipped/*' \
-            | head -n 1 || true)
-
-          if [ -z "$f" ]; then
-            z=$(find . \
-              -name '*.zip' \
-              -not -path './.git/*' \
-              -not -path './_unzipped/*' \
-              | head -n 1 || true)
-
-            if [ -n "$z" ]; then
-              mkdir -p _unzipped
-              unzip -oq "$z" -d _unzipped
-
-              f=$(find _unzipped \
-                -name settings.gradle.kts \
-                | head -n 1 || true)
-            fi
+          # if MusicAppProject.zip is in the repo, always build from it
+          if [ -f MusicAppProject.zip ]; then
+            rm -rf _unzipped
+            unzip -oq MusicAppProject.zip -d _unzipped
+            f=$(find _unzipped -name settings.gradle.kts | head -n 1 || true)
+          else
+            f=$(find . -name settings.gradle.kts -not -path './.git/*' | head -n 1 || true)
           fi
 
           if [ -z "$f" ]; then
