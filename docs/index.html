@@ -1,0 +1,106 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Skylo</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&family=Figtree:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:Figtree,sans-serif;background:#14123a;color:#f4f3ff;line-height:1.5;padding:20px;min-height:100vh}
+main{max-width:460px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}
+b.logo,h1{font-family:Unbounded,sans-serif}
+a,button,input{font:inherit;color:inherit}
+.btn{display:inline-block;border:2px solid #5a55b8;background:none;border-radius:99px;padding:10px 18px;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .15s}
+.btn:active{transform:scale(.95)}.pink{background:#ff7ab6;border-color:#ff7ab6;color:#14123a}
+:focus-visible{outline:3px solid #fff}
+form{display:flex;gap:8px;margin-bottom:28px}
+input{flex:1;min-width:0;background:#221f55;border:2px solid #221f55;border-radius:99px;padding:10px 18px}
+#stage{position:relative;width:250px;height:200px;margin:0 auto 24px}
+#cover,#disc{position:absolute;top:0;width:200px;height:200px}
+#cover{left:0;z-index:1;border-radius:18px;background:#ff7ab6 center/cover;display:grid;place-items:center;font-size:80px;color:#14123a;box-shadow:0 18px 40px #08071c}
+#disc{left:20px;border-radius:50%;background:radial-gradient(circle,#14123a 0 5px,#8de4ff 6px 34px,transparent 35px),conic-gradient(#08071c,#37337a,#08071c,#37337a,#08071c);animation:spin 5s linear infinite;transition:left .8s}
+.ready #disc{left:60px}
+@keyframes spin{to{transform:rotate(1turn)}}@keyframes up{from{opacity:0;transform:translateY(14px)}}
+section{text-align:center}h1{font-size:1.5rem;overflow-wrap:anywhere}
+.muted{color:#bcb8ee}.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px}
+audio{width:100%;margin-top:16px}
+#list button{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:8px 0;cursor:pointer;animation:up .4s both}
+#list img{width:52px;height:52px;border-radius:10px}
+footer{text-align:center;margin:32px 0 12px}[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<header><b class="logo">Skylo</b><a class="btn dl">Get the app</a></header>
+<form id="form"><input id="q" type="search" placeholder="Search a song or artist" aria-label="Search songs"><button class="btn pink">Search</button></form>
+<div id="list" aria-live="polite"></div>
+<section id="song">
+<div id="stage"><div id="disc"></div><div id="cover">♪</div></div>
+<h1 id="title" dir="auto">Your music, one link away</h1>
+<p id="artist" class="muted" dir="auto">A music player for Android</p><p id="info" class="muted"></p>
+<audio id="preview" controls hidden></audio>
+<div class="row"><a id="open" class="btn pink" hidden>Open in Skylo</a><button id="share" class="btn" hidden>Share</button></div>
+<div id="places" class="row"></div>
+</section>
+<footer><a class="btn pink dl">Download Skylo for Android</a><p id="ver" class="muted"></p></footer>
+</main><script>
+const REPO = location.hostname.split('.')[0] + '/' + (location.pathname.split('/')[1] || location.hostname);
+const APK = `https://github.com/${REPO}/releases/latest/download/Music.apk`;
+const $ = id => document.getElementById(id), enc = encodeURIComponent;
+document.querySelectorAll('.dl').forEach(a => a.href = APK);
+fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r.json() : null)
+  .then(r => { if (r) $('ver').textContent = 'Latest version ' + r.tag_name.replace(/^v/i, ''); }).catch(() => {});
+const itunes = (term, limit) => fetch(`https://itunes.apple.com/search?media=music&entity=song&limit=${limit}&term=${enc(term)}`)
+  .then(r => r.json()).then(d => d.results);
+const norm = s => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+let current;
+function details(m) {
+  if (current !== m.key) return;
+  $('cover').style.backgroundImage = `url("${m.artworkUrl100.replace('100x100', '600x600')}")`;
+  $('cover').textContent = '';
+  $('info').textContent = [m.collectionName, m.primaryGenreName, (m.releaseDate || '').slice(0, 4)].filter(Boolean).join(', ');
+  if (m.previewUrl) { $('preview').src = m.previewUrl; $('preview').hidden = false; }
+}
+function show(t, a, u, match) {
+  const key = current = t + '|' + a;
+  $('title').textContent = t; $('artist').textContent = a; $('info').textContent = '';
+  $('cover').style.backgroundImage = ''; $('cover').textContent = '♪';
+  $('preview').pause(); $('preview').hidden = true;
+  $('song').classList.add('ready');
+  const data = `t=${enc(t)}&a=${enc(a)}`;
+  $('open').href = /Android/i.test(navigator.userAgent)
+    ? `intent://song?${data}#Intent;scheme=skylo;package=com.example.musicapp;S.browser_fallback_url=${enc(APK)};end`
+    : `skylo://song?${data}`;
+  $('open').hidden = $('share').hidden = false;
+  history.replaceState(null, '', '?' + data + (u ? '&u=' + enc(u) : ''));
+  const s = enc(`${t} ${a}`);
+  const places = {YouTube: `https://www.youtube.com/results?search_query=${s}`, 'YouTube Music': `https://music.youtube.com/search?q=${s}`,
+    Spotify: `https://open.spotify.com/search/${s}`, SoundCloud: `https://soundcloud.com/search?q=${s}`};
+  if (u && /^https:\/\/(www\.|music\.|m\.|open\.)?(youtube\.com|youtu\.be|soundcloud\.com|spotify\.com)\//.test(u)) places['Original source'] = u;
+  $('places').replaceChildren(...Object.entries(places).map(([name, url]) =>
+    Object.assign(document.createElement('a'), {className: 'btn', textContent: name, href: url, target: '_blank', rel: 'noopener'})));
+  if (match) details({...match, key});
+  else itunes(`${t} ${a}`, 5).then(r => {
+    const m = r.find(x => norm(x.trackName).includes(norm(t)) || norm(t).includes(norm(x.trackName)));
+    if (m) details({...m, key});
+  }).catch(() => {});
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const term = $('q').value.trim();
+  if (!term) return;
+  $('list').textContent = 'Searching…';
+  itunes(term, 8).then(r => {
+    $('list').textContent = r.length ? '' : 'No songs found. Try another name.';
+    r.forEach((m, i) => {
+      const b = document.createElement('button'), img = new Image(), text = document.createElement('span');
+      img.src = m.artworkUrl100; img.alt = '';
+      text.textContent = `${m.trackName} by ${m.artistName}`;
+      b.style.animationDelay = i * 60 + 'ms';
+      b.append(img, text);
+      b.onclick = () => { $('list').textContent = ''; show(m.trackName, m.artistName, '', m); };
+      $('list').append(b);
+    });
+  }).catch(() => $('list').textContent = 'Search is unavailable right now. Please try again.');
+};
+$('share').onclick = () => navigator.share ? navigator.share({url: location.href}).catch(() => {})
+  : navigator.clipboard.writeText(location.href).then(() => $('share').textContent = 'Link copied');
+const p = new URLSearchParams(location.search);
+if (p.get('t')) show(p.get('t'), p.get('a') || '', p.get('u'));
+</script></body></html>
