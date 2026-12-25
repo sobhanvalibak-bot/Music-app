@@ -145,6 +145,9 @@ footer{margin-top:8px}
 /* the arrow that says a card opens */
 .head::after{content:"";flex:none;width:34px;height:34px;border-radius:50%;background:color-mix(in srgb,var(--accent) 28%,#ffffff14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center/18px no-repeat;transition:transform .3s}
 .card.open:not(.closing) .head::after{transform:rotate(180deg)}
+#pct{position:absolute;z-index:3;top:8px;left:calc(var(--s)/2);transform:translateX(-50%);padding:2px 10px;border-radius:99px;background:#000000a6;color:#fff;font-size:.75rem;font-weight:700;font-variant-numeric:tabular-nums;opacity:0;transition:opacity .5s;pointer-events:none}
+#pct.on{opacity:1}
+#lists.artist #lcover{border-radius:50%}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b></header>
 <section id="lists" hidden>
@@ -157,7 +160,7 @@ footer{margin-top:8px}
 </section>
 <section id="song">
 <button id="back" class="btn" hidden></button>
-<div id="stage"><div id="disc"></div><div id="cover">♪</div></div>
+<div id="stage"><div id="disc"></div><div id="cover">♪</div><span id="pct" aria-live="off"></span></div>
 <h1 id="title" dir="auto">Your music, one link away</h1>
 <p id="artist" class="muted" dir="auto">A music player for Android</p><p id="info" class="muted"></p>
 <audio id="preview"></audio>
@@ -327,10 +330,27 @@ document.addEventListener('click', e => {
   touched = true;
   if (e.target.closest('#play,#seek')) autoplay = false; else start();
 });
+// a small percent on the cover while the song's info is on its way; the site gives no real byte count, so it creeps up to 92
+let pctTimer;
+function pctStart() {
+  let n = 0;
+  clearInterval(pctTimer);
+  $('pct').textContent = '0%';
+  $('pct').classList.add('on');
+  pctTimer = setInterval(() => { n = Math.min(92, n + Math.max(1, Math.round((92 - n) / 12))); $('pct').textContent = n + '%'; }, 120);
+}
+function pctEnd(done) {
+  clearInterval(pctTimer);
+  if (done) $('pct').textContent = '100%';
+  setTimeout(() => $('pct').classList.remove('on'), done ? 450 : 0);
+}
 function details(m) {
   if (current !== m.key) return;
   $('cover').style.backgroundImage = `url("${m.artworkUrl100.replace('100x100', '600x600')}")`;
   $('cover').textContent = '';
+  const picture = new Image();
+  picture.onload = picture.onerror = () => { if (current === m.key) pctEnd(true); };
+  picture.src = m.artworkUrl100.replace('100x100', '600x600');
   $('disc').style.backgroundImage = $('cover').style.backgroundImage;
   if (!list) $('bg').style.backgroundImage = $('cover').style.backgroundImage;
   $('info').textContent = [m.collectionName, m.primaryGenreName, (m.releaseDate || '').slice(0, 4)].filter(Boolean).join(', ');
@@ -372,9 +392,11 @@ function show(t, a, u, match) {
   $('song').classList.add('ready');
   $('open').hidden = $('share').hidden = false;
   links(t, a, u);
+  pctStart();
   if (match) details({...match, key});
   else lookup(t, a).then(m => {
-    if (!m || current !== key) return;
+    if (current !== key) return;
+    if (!m) return pctEnd(false);
     if (!a) { $('artist').textContent = m.artistName; document.title = `${t} – ${m.artistName}`; links(t, m.artistName, u); }
     details({...m, key});
   });
@@ -462,15 +484,28 @@ function card(t, a) {
   };
   return el;
 }
+// the artist's own photo (Deezer, through JSONP like the song search)
+const artistPicture = name => new Promise(done => {
+  const cb = 'da' + Math.random().toString(36).slice(2), s = document.createElement('script');
+  const end = url => { clearTimeout(timer); window[cb] = () => {}; s.remove(); done(url ? {artworkUrl100: url} : null); };
+  const timer = setTimeout(end, 7000);
+  window[cb] = d => end((d.data || []).find(x => norm(x.name) === norm(name))?.picture_xl);
+  s.onerror = () => end();
+  s.src = `https://api.deezer.com/search/artist?q=${enc(name)}&limit=10&output=jsonp&callback=${cb}`;
+  document.head.append(s);
+});
 async function showList(name, z) {
   $('song').hidden = true; $('lists').hidden = false;
   $('lname').textContent = document.title = name;
   let songs;
   try { songs = await unpack(z); } catch { $('lcount').textContent = 'This link could not be read'; $('add').hidden = true; return; }
-  list = {name, album: p.get('k') === 'a'};
-  $('lcount').textContent = `${list.album ? 'Album' : 'Playlist'}, ${songs.length} songs`;
-  $('add').href = APPLINK('list', `n=${enc(name)}&z=${z}` + (list.album ? '&k=a' : ''));
-  $('lshare').textContent = list.album ? 'Share album' : 'Share playlist';
+  const artist = p.get('k') === 'r';
+  // an artist page looks like an album: one colour for every card
+  list = {name, album: artist || p.get('k') === 'a'};
+  $('lists').classList.toggle('artist', artist);
+  $('lcount').textContent = `${artist ? 'Artist' : list.album ? 'Album' : 'Playlist'}, ${songs.length} songs`;
+  $('add').href = APPLINK('list', `n=${enc(name)}&z=${z}` + (artist ? '&k=r' : list.album ? '&k=a' : ''));
+  $('lshare').textContent = artist ? 'Share artist' : list.album ? 'Share album' : 'Share playlist';
   $('lshare').onclick = () => { $('linkbox').hidden = !$('linkbox').hidden; $('link').value = location.href; };
   $('copy').onclick = () => navigator.clipboard.writeText(location.href).then(() => $('copy').textContent = 'Copied')
     .catch(() => $('link').select());
@@ -484,7 +519,8 @@ async function showList(name, z) {
   cards.slice(1).forEach(c => seen.observe(c));
   cards[0].load();
   // the first song's cover gives the page its picture and colour
-  const m = await lookup(songs[0][0], songs[0][1] || '').catch(() => null);
+  let m = artist ? await artistPicture(name) : null;
+  if (!m) m = await lookup(songs[0][0], songs[0][1] || '').catch(() => null);
   if (!m?.artworkUrl100) return;
   $('lcover').style.backgroundImage = $('bg').style.backgroundImage = `url("${big(m)}")`;
   $('lcover').textContent = '';
