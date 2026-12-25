@@ -326,7 +326,7 @@ function start() {
   if (!document.hidden && autoplay && $('preview').src) $('preview').play().then(() => autoplay = false).catch(() => {});
 }
 document.addEventListener('click', e => {
-  if (touched || e.target.closest('a,#share,#full')) return;
+  if (touched || e.target.closest('a,#share,#full,.head')) return;
   touched = true;
   if (e.target.closest('#play,#seek')) autoplay = false; else start();
 });
@@ -455,12 +455,18 @@ function card(t, a) {
   const q = x => el.querySelector(x);
   q('b').textContent = t;
   q('small').textContent = a;
-  q('.head').onclick = async () => {
+  // where the card sat on the screen before it was opened: closing it brings it back there
+  let from = 0;
+  const toggleCard = async auto => {
     if (busy) return;
     busy = true;
-    const was = list.open === el;
+    const was = list.open === el, top = el.getBoundingClientRect().top;
     await closeCard();
-    if (was) return busy = false;
+    if (was) {
+      scrollBy({top: el.getBoundingClientRect().top - from, behavior: 'smooth'});
+      return busy = false;
+    }
+    from = top;
     list.open = el;
     el.classList.add('open');
     q('.head').setAttribute('aria-expanded', 'true');
@@ -470,8 +476,11 @@ function card(t, a) {
     show(t, a, null);
     await fold(true);
     busy = false;
-    el.scrollIntoView({behavior: 'smooth', block: 'start'});
+    // the card opened by the page itself leaves the list's cover and buttons on screen
+    if (!auto) el.scrollIntoView({behavior: 'smooth', block: 'start'});
   };
+  q('.head').onclick = () => toggleCard(false);
+  el.open = () => toggleCard(true);
   el.load = async () => {
     const m = await lookup(t, a).catch(() => null);
     if (!m) return;
@@ -518,6 +527,8 @@ async function showList(name, z) {
   }), {rootMargin: '600px'});
   cards.slice(1).forEach(c => seen.observe(c));
   cards[0].load();
+  // the first song is open from the start
+  cards[0].open();
   // the first song's cover gives the page its picture and colour
   let m = artist ? await artistPicture(name) : null;
   if (!m) m = await lookup(songs[0][0], songs[0][1] || '').catch(() => null);
