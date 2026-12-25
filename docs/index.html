@@ -64,14 +64,64 @@ fetch(`https://api.github.com/repos/${REPO}/releases/latest`).then(r => r.ok ? r
   .then(r => { if (r) $('ver').textContent = 'Latest version ' + r.tag_name.replace(/^v/i, ''); }).catch(() => {});
 const itunes = (term, limit) => fetch(`https://itunes.apple.com/search?media=music&entity=song&limit=${limit}&term=${enc(term)}`)
   .then(r => r.json()).then(d => d.results);
-const norm = s => (s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const norm = s => (s || '').toLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک').normalize('NFKD').replace(/[^\p{L}\p{N}]/gu, '');
+// same cleaning as SongLink.clean in the app
+function clean(t, a) {
+  const junk = /[([{][^)\]}]*(official|video|audio|lyric|visualizer|kbps|www\.|\.(com|ir|net))[^)\]}]*[)\]}]/gi;
+  const tidy = s => (s || '').replace(junk, ' ').replace(/\.(mp3|m4a|flac|wav|ogg)$/i, '').replace(/\b(128|192|320)\b\s*(kbps)?/gi, ' ')
+    .replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  let title = tidy(t), artist = tidy(a).replace(/\s*-\s*topic$/i, '');
+  if (/^(<unknown>|unknown( artist)?)$/i.test(artist)) artist = '';
+  const dash = title.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  if (dash && (!artist || norm(dash[1]) === norm(artist))) { artist = artist || dash[1]; title = dash[2]; }
+  return [title || t, artist];
+}
+const firstArtist = a => a.split(/\s*(?:[,&;،]|\bfeat\b\.?|\bft\b\.?)\s*/i)[0];
+// Deezer: free, no key; it only allows browser requests through JSONP
+const deezer = (term, limit) => new Promise(done => {
+  const name = 'dz' + Math.random().toString(36).slice(2), s = document.createElement('script');
+  const end = list => { clearTimeout(timer); window[name] = () => {}; s.remove(); done(list); };
+  const timer = setTimeout(() => end([]), 7000);
+  window[name] = d => end((d.data || []).map(x => ({trackName: x.title, artistName: x.artist.name, collectionName: x.album.title,
+    artworkUrl100: x.album.cover_xl || x.album.cover_medium || '', previewUrl: x.preview})));
+  s.onerror = () => end([]);
+  s.src = `https://api.deezer.com/search?q=${enc(term)}&limit=${limit}&output=jsonp&callback=${name}`;
+  document.head.append(s);
+});
+function best(list, t, a) {
+  const nt = norm(t.replace(/[([].*?[)\]]/g, '')) || norm(t), na = norm(firstArtist(a));
+  const score = x => {
+    const xt = norm(x.trackName), xa = norm(x.artistName);
+    if (!xt || !(xt.includes(nt) || (xt.length > 3 && nt.includes(xt)))) return -1;
+    if (na && !(xa.includes(na) || na.includes(xa))) return -1;
+    return (xt === norm(t) ? 4 : 1) - (/remix|live|karaoke|cover/i.test(x.trackName + x.collectionName) && !/remix|live|karaoke|cover/i.test(t) ? 1 : 0);
+  };
+  return list.filter(x => score(x) >= 0).sort((x, y) => score(y) - score(x))[0];
+}
+async function lookup(t, a) {
+  const terms = [...new Set([`${t} ${firstArtist(a)}`.trim(), t])];
+  for (const find of [itunes, deezer]) for (const term of terms) {
+    const m = best(await find(term, 25).catch(() => []), t, a);
+    if (m) return m;
+  }
+}
 let current;
 // full song, only through the official YouTube / SoundCloud players
 function embed(u) {
   $('embed').textContent = '';
   $('full').hidden = false;
   $('full').onclick = () => window.open(`https://www.youtube.com/results?search_query=${enc($('title').textContent + ' ' + $('artist').textContent)}`, '_blank', 'noopener');
+  $('full').textContent = 'Play full song';
   if (!u) return;
+  const sp = u.match(/^https:\/\/open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/(\w{22})/);
+  if (sp) {
+    $('full').textContent = 'Play on Spotify';
+    $('full').onclick = () => {
+      $('preview').pause(); $('full').hidden = true;
+      $('embed').append(Object.assign(document.createElement('iframe'), {src: `https://open.spotify.com/embed/track/${sp[1]}`, height: 152, title: 'Spotify player', allow: 'autoplay; encrypted-media'}));
+    };
+    return;
+  }
   const yt = u.match(/^https:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)|youtu\.be\/)([\w-]{11})/);
   const src = yt ? `https://www.youtube.com/embed/${yt[1]}?autoplay=1`
     : /^https:\/\/(www\.|m\.)?soundcloud\.com\//.test(u) ? `https://w.soundcloud.com/player/?url=${enc(u)}&color=ff7ab6&auto_play=true` : '';
@@ -106,7 +156,21 @@ function details(m) {
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({title: m.trackName, artist: m.artistName,
     album: m.collectionName, artwork: [{src: m.artworkUrl100.replace('100x100', '512x512'), sizes: '512x512'}]});
 }
+function links(t, a, u) {
+  const data = `t=${enc(t)}&a=${enc(a)}`;
+  $('open').href = /Android/i.test(navigator.userAgent)
+    ? `intent://song?${data}#Intent;scheme=skylo;package=com.example.musicapp;S.browser_fallback_url=${enc(APK)};end`
+    : `skylo://song?${data}`;
+  history.replaceState(null, '', '?' + data + (u ? '&u=' + enc(u) : ''));
+  const s = enc(`${t} ${a}`.trim());
+  const places = {YouTube: `https://www.youtube.com/results?search_query=${s}`, 'YouTube Music': `https://music.youtube.com/search?q=${s}`,
+    Spotify: `https://open.spotify.com/search/${s}`, SoundCloud: `https://soundcloud.com/search?q=${s}`};
+  if (u && /^https:\/\/(www\.|music\.|m\.|open\.)?(youtube\.com|youtu\.be|soundcloud\.com|spotify\.com)\//.test(u)) places['Original source'] = u;
+  $('places').replaceChildren(...Object.entries(places).map(([name, url]) =>
+    Object.assign(document.createElement('a'), {className: 'btn', textContent: name, href: url, target: '_blank', rel: 'noopener'})));
+}
 function show(t, a, u, match) {
+  [t, a] = clean(t, a);
   const key = current = t + '|' + a;
   $('title').textContent = t; $('artist').textContent = a; $('info').textContent = '';
   $('cover').style.backgroundImage = ''; $('cover').textContent = '♪';
@@ -114,32 +178,21 @@ function show(t, a, u, match) {
   $('bg').style.backgroundImage = ''; $('seek').value = 0; $('now').textContent = '0:00';
   embed(u);
   $('song').classList.add('ready');
-  const data = `t=${enc(t)}&a=${enc(a)}`;
-  $('open').href = /Android/i.test(navigator.userAgent)
-    ? `intent://song?${data}#Intent;scheme=skylo;package=com.example.musicapp;S.browser_fallback_url=${enc(APK)};end`
-    : `skylo://song?${data}`;
   $('open').hidden = $('share').hidden = false;
-  history.replaceState(null, '', '?' + data + (u ? '&u=' + enc(u) : ''));
-  const s = enc(`${t} ${a}`);
-  const places = {YouTube: `https://www.youtube.com/results?search_query=${s}`, 'YouTube Music': `https://music.youtube.com/search?q=${s}`,
-    Spotify: `https://open.spotify.com/search/${s}`, SoundCloud: `https://soundcloud.com/search?q=${s}`};
-  if (u && /^https:\/\/(www\.|music\.|m\.|open\.)?(youtube\.com|youtu\.be|soundcloud\.com|spotify\.com)\//.test(u)) places['Original source'] = u;
-  $('places').replaceChildren(...Object.entries(places).map(([name, url]) =>
-    Object.assign(document.createElement('a'), {className: 'btn', textContent: name, href: url, target: '_blank', rel: 'noopener'})));
+  links(t, a, u);
   if (match) details({...match, key});
-  else itunes(`${t} ${a}`, 15).then(r => {
-    const score = x => (norm(x.trackName) === norm(t) ? 4 : norm(x.trackName).includes(norm(t)) ? 1 : -9)
-      + (norm(x.artistName).includes(norm(a)) ? 2 : 0) - (/remix|live|karaoke|cover/i.test(x.trackName + x.collectionName) ? 1 : 0);
-    const m = r.filter(x => score(x) > 0).sort((x, y) => score(y) - score(x))[0];
-    if (m) details({...m, key});
-  }).catch(() => {});
+  else lookup(t, a).then(m => {
+    if (!m || current !== key) return;
+    if (!a) { $('artist').textContent = m.artistName; links(t, m.artistName, u); }
+    details({...m, key});
+  });
 }
 $('form').onsubmit = e => {
   e.preventDefault();
   const term = $('q').value.trim();
   if (!term) return;
   $('list').textContent = 'Searching…';
-  itunes(term, 8).then(r => {
+  itunes(term, 8).catch(() => []).then(r => r.length ? r : deezer(term, 8)).then(r => {
     $('list').textContent = r.length ? '' : 'No songs found. Try another name.';
     r.forEach((m, i) => {
       const b = document.createElement('button'), img = new Image(), text = document.createElement('span');
