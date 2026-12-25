@@ -348,6 +348,8 @@ document.addEventListener('click', e => {
 });
 // a small percent on the cover while the song's info is on its way; the site gives no real byte count, so it creeps up to 92
 let pctTimer;
+// songs whose info and cover already arrived once: opening them again shows no percent
+const loaded = new Set();
 function pctStart() {
   let n = 0;
   clearInterval(pctTimer);
@@ -367,7 +369,8 @@ function details(m) {
   $('cover').style.backgroundImage = `url("${m.artworkUrl100.replace('100x100', '600x600')}")`;
   $('cover').textContent = '';
   const picture = new Image();
-  picture.onload = picture.onerror = () => { if (current === m.key) pctEnd(true); };
+  picture.onload = () => { loaded.add(m.key); if (current === m.key) pctEnd(true); };
+  picture.onerror = () => { if (current === m.key) pctEnd(false); };
   picture.src = m.artworkUrl100.replace('100x100', '600x600');
   $('disc').style.backgroundImage = $('cover').style.backgroundImage;
   if (!list) $('bg').style.backgroundImage = $('cover').style.backgroundImage;
@@ -411,7 +414,8 @@ function show(t, a, u, match) {
   $('song').classList.add('ready');
   $('open').hidden = $('share').hidden = false;
   links(t, a, u);
-  pctStart();
+  if (loaded.has(key)) { clearInterval(pctTimer); $('pct').classList.remove('on'); }
+  else pctStart();
   if (match) details({...match, key});
   else lookup(t, a).then(m => {
     if (current !== key) return;
