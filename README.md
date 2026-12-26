@@ -30,6 +30,14 @@ Follow section 29. First ask me only for the vibe and the number of songs.
 4. Build the link only by running the code below. If you cannot run code, say so and give no link.
 5. Reply in the user's language with only the link and the "title: artist" list. If the link was not tested in the app, say so in one line.
 
+### Song names must be real and in the original language
+
+- Write each title and artist in the language and script of the original release. A Persian song gets its Persian title and Persian artist names, not Finglish or a translation.
+- If the official release itself uses a Latin or English title or stage name, keep that exact spelling.
+- Copy the spelling from a source found by searching: the artist's official page, a streaming service or a music catalogue. Check title, main artist and featured artists.
+- Never convert Finglish to Persian by guessing. If the original spelling cannot be verified, choose another song.
+- Encode the text as UTF-8 and check that the decoded names match exactly.
+
 ### Link format
 
 `https://skylo-music.github.io/Music-app/?n=NAME&z=DATA&c=accent,bg,text,muted,panel`
@@ -61,11 +69,11 @@ img = bg = ""                  # real https links only
 
 text = "\n".join(f"{t}\t{a}" for t, a in songs)
 c = zlib.compressobj(9, zlib.DEFLATED, -15)
-z = base64.urlsafe_b64encode(c.compress(text.encode()) + c.flush()).decode().rstrip("=")
+z = base64.urlsafe_b64encode(c.compress(text.encode("utf-8")) + c.flush()).decode().rstrip("=")
 
 # check: decoding must give back the input
 raw = base64.urlsafe_b64decode(z + "=" * (-len(z) % 4))
-assert zlib.decompress(raw, -15).decode() == text
+assert zlib.decompress(raw, -15).decode("utf-8") == text
 assert len(songs) == count == len(set(songs))
 
 url = f"https://skylo-music.github.io/Music-app/?n={quote(name, safe='')}&z={z}&c={colors}"
@@ -86,6 +94,7 @@ print(url)
 - **Adding tracking parameters** such as `utm_source=chatgpt.com`. Give only the URL the code printed.
 - **Wrong compression.** Use raw DEFLATE (window bits `-15`), not zlib or gzip, and Base64URL (`-` and `_`) without `=`.
 - **Guessing songs.** Every title and artist must be verified, and the count must match the request.
+- **Writing Persian titles in Finglish or translating them.** The app or the user may then fail to find the right song. Use the original spelling.
 - **Saying section 29 does not exist** after reading a cut or cached page. Read the whole file; if the section is still missing, ask the user to attach `README.md`.
 
 ### Final check before replying
