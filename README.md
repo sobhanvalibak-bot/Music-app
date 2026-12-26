@@ -28,7 +28,7 @@ Follow section 29. First ask me only for the vibe and the number of songs.
 2. If a range is given (for example 10 to 20), take the middle number and say which.
 3. Pick exactly that many real songs. Verify each song and artist by searching. No duplicates or guesses.
 4. Build the link only by running the code below. If you cannot run code, say so and give no link.
-5. Reply in the user's language with only the link and the "title: artist" list. If the link was not tested in the app, say so in one line.
+5. Reply in the user's language with the playlist link and, for each song, "title: artist" plus its demo link. If the playlist link was not tested in the app, say so in one line.
 
 ### Song names must be real and in the original language
 
@@ -37,6 +37,21 @@ Follow section 29. First ask me only for the vibe and the number of songs.
 - Copy the spelling from a source found by searching: the artist's official page, a streaming service or a music catalogue. Check title, main artist and featured artists.
 - Never convert Finglish to Persian by guessing. If the original spelling cannot be verified, choose another song.
 - Encode the text as UTF-8 and check that the decoded names match exactly.
+
+### Demo and song info (must be findable on the web)
+
+- Pick only songs that have a public demo (preview) or official page on the web, for example on Apple Music, Deezer or Spotify, or from the artist's official channel.
+- Search for every song and open the result. Confirm the title, main artist, featured artists and, when shown, album and year.
+- In `z`, spell the title and artist as the official release page does, so a search finds the same song. Do not add other fields to `z`.
+- Give the demo link that appeared in your search. Never build or guess a URL. If no demo is found, replace the song.
+
+### Design (cover, background and theme)
+
+- Choose the five colors in `c` from the vibe, for example dark trap: near-black background with a red or purple accent; sad: deep blue or muted purple; energetic: bright accent on black.
+- Text must be easy to read on `bg` and `panel`.
+- `img`: a real direct `https` image URL that you found and checked, such as official cover art of one of the songs or a free-to-use picture matching the vibe.
+- `bg`: optional, a real `https` background image URL with the same mood, dark enough for the text.
+- If no real image URL can be verified, leave `img` or `bg` out. Never invent one. Put both into the build code so they are URL-encoded.
 
 ### Link format
 
