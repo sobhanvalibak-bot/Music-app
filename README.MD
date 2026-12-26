@@ -268,7 +268,9 @@ The current web list-sharing contract includes:
 | `n` | Playlist/collection display name |
 | `z` | Compressed and URL-safe Base64-encoded playlist payload |
 | `k` | Optional type marker; inspect current implementation (`r` artist, `a` album in the inspected source) |
-| `c` | Optional theme colors: `accent,background` |
+| `c` | Optional theme colors: `accent,background,text,muted,panel` (see Section 29) |
+| `img` | Optional cover image URL (see Section 29) |
+| `bg` | Optional page background image URL (see Section 29) |
 
 ### 5.2 Theme examples
 
@@ -491,7 +493,9 @@ The website must parse query parameters from `window.location.search` and preser
 | `n` | Display name of the shared song, playlist, or collection |
 | `z` | Encoded playlist payload used by the current Skylo list-sharing implementation |
 | `k` | Optional collection type; inspect the current source for exact supported values (existing source uses `r` for artist and `a` for album) |
-| `c` | Optional theme color pair in the form `accent,background` |
+| `c` | Optional theme colors: `accent,background,text,muted,panel` (see Section 29) |
+| `img` | Optional cover image URL (see Section 29) |
+| `bg` | Optional page background image URL (see Section 29) |
 
 ### 16.2 Theme parameter — required behavior
 
@@ -767,3 +771,45 @@ Monochrome theme parameter:
 `c=ffffff,000000`
 
 The examples document the URL contract; always test against the current deployed website before asserting live behavior.
+
+## 29. Custom colors, images and long lists
+
+Section 29 extends Sections 5 and 16. Old links keep working.
+
+### 29.1 Colors: `c`
+
+`c=accent,background,text,muted,panel`
+
+| Position | Controls |
+|---|---|
+| accent | Buttons, highlights, seek bar, glow |
+| background | Page background and text on accent buttons |
+| text | Main text |
+| muted | Secondary text (derived from text if empty) |
+| panel | Tint of glass panels and borders (defaults to text) |
+
+Each value is a 6-digit hex color. Any position may be empty. `c=mix` still works.
+
+- Purple on black: `c=a855f7,000000`
+- Red accent, white text: `c=ff0033,,ffffff`
+- Light theme: `c=7c3aed,ffffff,111111,555555,000000`
+
+Brand icons and some shadows are not themeable.
+
+### 29.2 Images
+
+URL-encode each value. Only `https` direct image links are accepted.
+
+- `img=`: cover of the playlist, album or single song
+- `bg=`: page background
+- Per-track cover: optional third column in the `z` text, `title<TAB>artist<TAB>imageURL`
+
+Example: `?t=Song&a=Artist&img=https%3A%2F%2Fexample.com%2Fcover.jpg`
+
+### 29.3 Long lists
+
+The web page sets no limit on track count. Very long URLs are rejected by the server or cut by messaging apps. Put the parameters after `#` instead of `?`:
+
+`https://skylo-music.github.io/Music-app/#n=My%20List&z=PAYLOAD&c=a855f7,000000`
+
+**Android follow-up (not done here):** `SharedList.kt` / `ListShare.kt` must generate the `#` form for long lists, keep any track limit out of the encoder, and any app link handling must read the fragment.
