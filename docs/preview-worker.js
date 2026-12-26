@@ -4,7 +4,8 @@ const SITE = 'https://skylo-music.github.io/Music-app/';
 
 // Cloudflare Worker: reads a public Spotify link for the page
 const CORS = {'access-control-allow-origin': '*'};
-const UA = {'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36'};
+// same identity the Android app uses
+const UA = {'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Mobile Safari/537.36', 'accept-language': 'en'};
 const REF = /open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:embed\/)?(track|album|playlist|artist)\/([A-Za-z0-9]{10,32})/;
 const fail = (msg, status) => new Response(msg, {status, headers: CORS});
 
@@ -22,8 +23,27 @@ async function spotifyPage(link) {
   }
   if (!ref) return fail('Not a Spotify link', 400);
   const r = await fetch(`https://open.spotify.com/embed/${ref[1]}/${ref[2]}`, {headers: UA});
-  if (!r.ok) return fail('Spotify error ' + r.status, 502);
-  return new Response(await r.text(), {headers: {...CORS, 'content-type': 'text/html; charset=utf-8'}});
+  const page = r.ok ? await r.text() : '';
+  if (page.includes('__NEXT_DATA__')) return html(page);
+  // like the app: a single track can still be read from its normal page or oEmbed
+  if (ref[1] === 'track') {
+    const entity = await trackInfo(ref[2]);
+    if (entity) return html(`<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({props: {pageProps: {state: {data: {entity}}}}}).replace(/</g, '\\u003c')}</script>`);
+  }
+  return fail('Spotify error ' + r.status, r.status === 429 ? 429 : 502);
+}
+
+const html = body => new Response(body, {headers: {...CORS, 'content-type': 'text/html; charset=utf-8'}});
+const unescape = s => s.replace(/&(amp|quot|#x27|#39|lt|gt);/g, (_, e) => ({amp: '&', quot: '"', '#x27': "'", '#39': "'", lt: '<', gt: '>'}[e]));
+
+async function trackInfo(id) {
+  const link = `https://open.spotify.com/track/${id}`;
+  const r = await fetch(link, {headers: UA});
+  const page = r.ok ? await r.text() : '';
+  const meta = name => unescape(page.match(new RegExp(`<meta property="og:${name}" content="([^"]*)"`))?.[1] || '');
+  let name = meta('title'), artist = meta('description').split('\u00b7')[0].trim();
+  if (!name) name = (await json('https://open.spotify.com/oembed?url=' + encodeURIComponent(link)))?.title || '';
+  return name ? {type: 'track', id, name, artists: artist ? [{name: artist}] : []} : null;
 }
 
 // the song list packed in a link: one "title<TAB>artist" per line
@@ -46,7 +66,7 @@ async function cover(title, artist, link) {
 
 async function preview(q) {
   const t = q.get('t'), a = q.get('a') || '', n = q.get('n'), z = q.get('z'), k = q.get('k');
-  if (!t && !n && !z) return null;
+  if (!t && !n && !z) return {title: 'Skylo', text: 'Music', image: ''};
   let title, text, image = httpsOnly(q.get('img'));
   if (t) {
     title = a ? `${t} - ${a}` : t;
@@ -83,12 +103,12 @@ export default {
       const tags = [
         ['og:type', 'music.song'], ['og:site_name', 'Skylo'], ['og:url', url.href],
         ['og:title', p.title], ['og:description', p.text],
-        ...(p.image ? [['og:image', p.image], ['twitter:card', 'summary_large_image']] : [])
-      ].map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`).join('');
+        ...(p.image ? [['og:image', p.image]] : [])
+      ].map(([k, v]) => `<meta property="${k}" content="${esc(v)}">`).join('')
+        + `<meta name="description" content="${esc(p.text)}">`
+        + (p.image ? '<meta name="twitter:card" content="summary_large_image">' : '');
       html = html.replace('</title>', () => '</title>' + tags);
     }
     return new Response(html, {status: res.status, headers: {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache'}});
   }
 };
-
-

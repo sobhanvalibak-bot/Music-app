@@ -654,8 +654,10 @@ async function showList(name, z) {
 }
 // a very long list link is shared with its data after "#"
 function shareUrl() {
-  if (location.href.length < 6000 || !location.search) return location.href;
-  return location.origin + location.pathname + '#' + p.toString();
+  if (location.href.length < 6000 || location.hash) return location.href;
+  const head = new URLSearchParams(), rest = new URLSearchParams(p);
+  for (const k of ['n', 'img', 'k']) if (rest.has(k)) { head.set(k, rest.get(k)); rest.delete(k); }
+  return location.origin + location.pathname + '?' + head + '#' + rest;
 }
 // Spotify search (home page only). Spotify does not let a web page read it directly, so the page goes through
 // the Cloudflare Worker (preview-worker.js): put its address here. Without it a free public proxy is tried.
@@ -665,7 +667,7 @@ async function spotifyHtml(link, ref) {
   const url = WORKER ? `${WORKER}?spotify=${enc(link)}` : embed && `https://api.allorigins.win/raw?url=${enc(embed)}`;
   if (!url) throw Error('Open the short link once and paste the open.spotify.com address');
   const r = await fetch(url, {signal: AbortSignal.timeout(20000)}).catch(() => null);
-  if (!r?.ok) throw Error('Spotify did not answer. Try again in a moment');
+  if (!r?.ok) throw Error(`Spotify did not answer (${r ? r.status : 'no connection'}). Try again in a moment`);
   return r.text();
 }
 async function pack(text) {
@@ -694,7 +696,10 @@ async function spotify(input) {
     .sort((x, y) => (y.width || y.maxWidth || 0) - (x.width || x.maxWidth || 0))[0]?.url;
   if (cover) data.set('img', cover);
   // long lists go after "#", like shared links
-  return (data.toString().length > 6000 ? '#' : '?') + data;
+  if (data.toString().length <= 6000) return '?' + data;
+  const head = new URLSearchParams();
+  for (const k of ['n', 'img', 'k']) if (data.has(k)) { head.set(k, data.get(k)); data.delete(k); }
+  return '?' + head + '#' + data;
 }
 // only the home page has the search: song, album, playlist and artist links stay as they were
 if (!p.get('t') && !p.get('z')) {
