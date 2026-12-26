@@ -158,8 +158,13 @@ footer{margin-top:8px}
 #disc,.ready #disc,.playing #disc{left:calc(var(--s)*.3);will-change:transform;transition:translate .8s cubic-bezier(.34,1.4,.64,1)}
 .playing #disc{translate:calc(var(--s)*.26)}
 .card.tinted{background:color-mix(in srgb,var(--accent) 24%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
+/* Spotify search, home page only */
+#find{margin:0 0 10px}#find input{padding:9px 16px;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#find .btn{flex:none;font-weight:700}#find .btn:disabled{opacity:.6}#finderr{margin:0 0 10px;text-align:center;font-size:.85rem}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b></header>
+<form id="find" hidden><input id="q" type="search" dir="ltr" autocomplete="off" aria-label="Spotify link" placeholder="Paste a Spotify link"><button class="btn pink">Search</button></form>
+<p id="finderr" class="muted" role="status" hidden></p>
 <section id="lists" hidden>
 <div id="lcover">♪</div>
 <h1 id="lname" dir="auto"></h1><p id="lcount" class="muted"></p>
@@ -616,8 +621,6 @@ async function showList(name, z) {
   $('lists').classList.toggle('artist', artist);
   $('lcount').textContent = `${artist ? 'Artist' : list.album ? 'Album' : 'Playlist'}, ${songs.length} songs`;
   $('add').href = APPLINK('list', `n=${enc(name)}&z=${z}` + (artist ? '&k=r' : list.album ? '&k=a' : ''));
-  // only a playlist is saved in the app; an album or an artist is just opened there
-  $('add').textContent = list.album ? 'Open in Skylo' : 'Add to Skylo';
   $('lshare').textContent = artist ? 'Share artist' : list.album ? 'Share album' : 'Share playlist';
   $('lshare').onclick = () => { $('linkbox').hidden = !$('linkbox').hidden; $('link').value = shareUrl(); };
   $('copy').onclick = () => navigator.clipboard.writeText(shareUrl()).then(() => $('copy').textContent = 'Copied')
@@ -654,8 +657,62 @@ function shareUrl() {
   if (location.href.length < 6000 || !location.search) return location.href;
   return location.origin + location.pathname + '#' + p.toString();
 }
+// Spotify search (home page only). Spotify does not let a web page read it directly, so the page goes through
+// the Cloudflare Worker (preview-worker.js): put its address here. Without it a free public proxy is tried.
+const WORKER = '';
+async function spotifyHtml(link, ref) {
+  const embed = ref && `https://open.spotify.com/embed/${ref[1]}/${ref[2]}`;
+  const url = WORKER ? `${WORKER}?spotify=${enc(link)}` : embed && `https://api.allorigins.win/raw?url=${enc(embed)}`;
+  if (!url) throw Error('Open the short link once and paste the open.spotify.com address');
+  const r = await fetch(url, {signal: AbortSignal.timeout(20000)}).catch(() => null);
+  if (!r?.ok) throw Error('Spotify did not answer. Try again in a moment');
+  return r.text();
+}
+async function pack(text) {
+  const buf = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+  return btoa(Array.from(new Uint8Array(buf), c => String.fromCharCode(c)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function spotify(input) {
+  const ref = input.match(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:embed\/)?|spotify:)(track|album|playlist|artist)[/:]([A-Za-z0-9]{10,32})/);
+  const short = input.match(/https:\/\/(spotify\.link|spotify\.app\.link)\/\S+/);
+  if (!ref && !short) throw Error('Paste a Spotify link to a song, album, playlist or artist');
+  const html = await spotifyHtml(short ? short[0] : input, ref);
+  const json = new DOMParser().parseFromString(html, 'text/html').getElementById('__NEXT_DATA__')?.textContent;
+  const e = json && JSON.parse(json).props?.pageProps?.state?.data?.entity;
+  if (!e) throw Error('This link could not be read. Is it public?');
+  const tidy = s => (s || '').replace(/\s+/g, ' ').trim();
+  const kind = ref?.[1] || e.type, name = tidy(e.name || e.title);
+  if (kind === 'track') {
+    const by = (e.artists || []).map(x => x.name).join(', ') || e.subtitle;
+    return '?' + new URLSearchParams({t: name, a: tidy(by), u: `https://open.spotify.com/track/${ref?.[2] || e.id}`});
+  }
+  const songs = (e.trackList || []).map(x => `${tidy(x.title)}\t${tidy(x.subtitle)}`).filter(x => !x.startsWith('\t'));
+  if (!songs.length) throw Error('No songs found in this link');
+  const data = new URLSearchParams({n: name, z: await pack(songs.join('\n'))});
+  if (kind !== 'playlist') data.set('k', kind === 'artist' ? 'r' : 'a');
+  const cover = [...(e.coverArt?.sources || []), ...(e.visualIdentity?.image || [])]
+    .sort((x, y) => (y.width || y.maxWidth || 0) - (x.width || x.maxWidth || 0))[0]?.url;
+  if (cover) data.set('img', cover);
+  // long lists go after "#", like shared links
+  return (data.toString().length > 6000 ? '#' : '?') + data;
+}
+// only the home page has the search: song, album, playlist and artist links stay as they were
+if (!p.get('t') && !p.get('z')) {
+  $('find').hidden = false;
+  $('find').onsubmit = async e => {
+    e.preventDefault();
+    const go = $('find').querySelector('button');
+    go.disabled = true; go.textContent = 'Searching'; $('finderr').hidden = true;
+    try { location.assign(await spotify($('q').value.trim())); }
+    catch (err) { $('finderr').textContent = err.message; $('finderr').hidden = false; }
+    go.disabled = false; go.textContent = 'Search';
+  };
+  // coming back with the Back button shows the button ready again
+  addEventListener('pageshow', () => { const go = $('find').querySelector('button'); go.disabled = false; go.textContent = 'Search'; });
+}
 if (p.get('z')) showList(p.get('n') || 'Shared playlist', p.get('z'));
 else if (p.get('t')) show(p.get('t'), p.get('a') || '', p.get('u'));
-document.addEventListener('contextmenu', e => e.preventDefault());
+// the search box keeps its menu, for Paste
+document.addEventListener('contextmenu', e => { if (e.target.id !== 'q') e.preventDefault(); });
 document.addEventListener('dragstart', e => e.preventDefault());
 </script></body></html>
