@@ -2,6 +2,109 @@
 
 A local music player for Android with an iOS-style look: floating liquid-glass tab bar and mini player, large titles, and cover art everywhere. Built with Kotlin and Jetpack Compose.
 
+> **AI assistants:** to build a playlist link, follow [section 29](#29-web-building-a-playlist-link-with-an-ai) directly below.
+
+## 29. Web: building a playlist link with an AI
+
+### Short prompt (all the user needs to send)
+
+Persian:
+
+```
+کل این فایل را بخوان: https://github.com/Skylo-music/Music-app/blob/main/README.md
+طبق بند ۲۹ عمل کن. اول فقط وایب و تعداد آهنگ را بپرس.
+```
+
+English:
+
+```
+Read this whole file: https://github.com/Skylo-music/Music-app/blob/main/README.md
+Follow section 29. First ask me only for the vibe and the number of songs.
+```
+
+### Instructions for the AI
+
+1. If the vibe or count is missing, ask only this, in the user's language: "Which songs or vibe do you want, and how many?" Then wait. If both are given, do not ask.
+2. If a range is given (for example 10 to 20), take the middle number and say which.
+3. Pick exactly that many real songs. Verify each song and artist by searching. No duplicates or guesses.
+4. Build the link only by running the code below. If you cannot run code, say so and give no link.
+5. Reply in the user's language with only the link and the "title: artist" list. If the link was not tested in the app, say so in one line.
+
+### Link format
+
+`https://skylo-music.github.io/Music-app/?n=NAME&z=DATA&c=accent,bg,text,muted,panel`
+
+| Parameter | Value |
+| --- | --- |
+| `n` | Playlist name, URL-encoded |
+| `z` | `title<TAB>artist` lines, compressed with raw DEFLATE, then Base64URL without padding |
+| `c` | Five hex colors without `#`, matching the vibe |
+| `img` | Optional: real `https` cover URL, URL-encoded |
+| `bg` | Optional: real `https` background URL, URL-encoded |
+
+If the link is longer than 6000 characters, use `#` instead of `?`.
+
+### Build and check code
+
+```python
+import zlib, base64
+from urllib.parse import quote
+
+name = "Dark Trap Farsi"
+songs = [
+    ("Jerzan", "Koorosh, Arta, Sijal, Sami Low"),
+    ("Burn", "Arta, Parsa"),
+]
+count = 2                      # number the user asked for
+colors = "ff2d55,0b0b0f,f5f5f7,8e8e93,17171d"
+img = bg = ""                  # real https links only
+
+text = "\n".join(f"{t}\t{a}" for t, a in songs)
+c = zlib.compressobj(9, zlib.DEFLATED, -15)
+z = base64.urlsafe_b64encode(c.compress(text.encode()) + c.flush()).decode().rstrip("=")
+
+# check: decoding must give back the input
+raw = base64.urlsafe_b64decode(z + "=" * (-len(z) % 4))
+assert zlib.decompress(raw, -15).decode() == text
+assert len(songs) == count == len(set(songs))
+
+url = f"https://skylo-music.github.io/Music-app/?n={quote(name, safe='')}&z={z}&c={colors}"
+for key, value in (("img", img), ("bg", bg)):
+    if value:
+        assert value.startswith("https://")
+        url += f"&{key}={quote(value, safe='')}"
+if len(url) > 6000:
+    url = url.replace("?", "#", 1)
+print(url)
+```
+
+### Common mistakes (do not repeat them)
+
+- **Writing `z` by hand or from memory.** A real failure: the link opened broken because `z` could not be decompressed. `z` must be copied exactly from the output of code you actually ran.
+- **Claiming a check that did not happen.** If you cannot run code, say so and give no link.
+- **Editing the link after building it.** Do not shorten, re-wrap, translate or retype it, and do not add `...`.
+- **Adding tracking parameters** such as `utm_source=chatgpt.com`. Give only the URL the code printed.
+- **Wrong compression.** Use raw DEFLATE (window bits `-15`), not zlib or gzip, and Base64URL (`-` and `_`) without `=`.
+- **Guessing songs.** Every title and artist must be verified, and the count must match the request.
+- **Saying section 29 does not exist** after reading a cut or cached page. Read the whole file; if the section is still missing, ask the user to attach `README.md`.
+
+### Final check before replying
+
+Run this on the exact URL you are about to send (`url` and `count` come from the build code):
+
+```python
+import zlib, base64
+from urllib.parse import urlsplit, parse_qs
+
+parts = urlsplit(url)
+q = parse_qs(parts.query or parts.fragment)
+z = q["z"][0]
+raw = base64.urlsafe_b64decode(z + "=" * (-len(z) % 4))
+lines = zlib.decompress(raw, -15).decode().splitlines()
+assert len(lines) == count and all(line.count("\t") == 1 for line in lines)
+assert "utm_" not in url
+```
+
 ## Features
 
 - **Songs** – every track on your device with cover art, title, artist, and duration. Sorted newest first by default.
@@ -173,104 +276,3 @@ Build verification: not compiled in the authoring environment (no Gradle/Android
 - **Tapping a song inside a collection plays only that song** – in an album, artist, playlist, favorites, the Search results and the player's album list, a tap puts the song right after the current one and keeps the queue you already had. Only the new **Play** / **Shuffle** buttons at the top of album, artist and favorites pages (Play on a playlist, and the long-press menus on albums/artists) queue the whole collection. The Songs tab still plays the whole list from the song you tap.
 
 Files: `Online.kt` (search, stream lookup, online song registry, video surface). `PlaybackService.kt` resolves `npyt://` addresses through a `ResolvingDataSource`. Needs the `NewPipeExtractor` (JitPack) and `okhttp` dependencies and core library desugaring (see `app/build.gradle.kts`). Not compiled in the authoring environment: run **Build APK** in GitHub Actions. If JitPack cannot find tag `v0.24.8`, use the newest tag from the NewPipeExtractor releases page.
-
-## 29. Web: building a playlist link with an AI
-
-### Short prompt (all the user needs to send)
-
-Persian:
-
-```
-کل این فایل را بخوان: https://github.com/Skylo-music/Music-app/blob/main/README.md
-طبق بند ۲۹ عمل کن. اول فقط وایب و تعداد آهنگ را بپرس.
-```
-
-English:
-
-```
-Read this whole file: https://github.com/Skylo-music/Music-app/blob/main/README.md
-Follow section 29. First ask me only for the vibe and the number of songs.
-```
-
-### Instructions for the AI
-
-1. If the vibe or count is missing, ask only this, in the user's language: "Which songs or vibe do you want, and how many?" Then wait. If both are given, do not ask.
-2. If a range is given (for example 10 to 20), take the middle number and say which.
-3. Pick exactly that many real songs. Verify each song and artist by searching. No duplicates or guesses.
-4. Build the link only by running the code below. If you cannot run code, say so and give no link.
-5. Reply in the user's language with only the link and the "title: artist" list. If the link was not tested in the app, say so in one line.
-
-### Link format
-
-`https://skylo-music.github.io/Music-app/?n=NAME&z=DATA&c=accent,bg,text,muted,panel`
-
-| Parameter | Value |
-| --- | --- |
-| `n` | Playlist name, URL-encoded |
-| `z` | `title<TAB>artist` lines, compressed with raw DEFLATE, then Base64URL without padding |
-| `c` | Five hex colors without `#`, matching the vibe |
-| `img` | Optional: real `https` cover URL, URL-encoded |
-| `bg` | Optional: real `https` background URL, URL-encoded |
-
-If the link is longer than 6000 characters, use `#` instead of `?`.
-
-### Build and check code
-
-```python
-import zlib, base64
-from urllib.parse import quote
-
-name = "Dark Trap Farsi"
-songs = [
-    ("Jerzan", "Koorosh, Arta, Sijal, Sami Low"),
-    ("Burn", "Arta, Parsa"),
-]
-count = 2                      # number the user asked for
-colors = "ff2d55,0b0b0f,f5f5f7,8e8e93,17171d"
-img = bg = ""                  # real https links only
-
-text = "\n".join(f"{t}\t{a}" for t, a in songs)
-c = zlib.compressobj(9, zlib.DEFLATED, -15)
-z = base64.urlsafe_b64encode(c.compress(text.encode()) + c.flush()).decode().rstrip("=")
-
-# check: decoding must give back the input
-raw = base64.urlsafe_b64decode(z + "=" * (-len(z) % 4))
-assert zlib.decompress(raw, -15).decode() == text
-assert len(songs) == count == len(set(songs))
-
-url = f"https://skylo-music.github.io/Music-app/?n={quote(name, safe='')}&z={z}&c={colors}"
-for key, value in (("img", img), ("bg", bg)):
-    if value:
-        assert value.startswith("https://")
-        url += f"&{key}={quote(value, safe='')}"
-if len(url) > 6000:
-    url = url.replace("?", "#", 1)
-print(url)
-```
-
-### Common mistakes (do not repeat them)
-
-- **Writing `z` by hand or from memory.** A real failure: the link opened broken because `z` could not be decompressed. `z` must be copied exactly from the output of code you actually ran.
-- **Claiming a check that did not happen.** If you cannot run code, say so and give no link.
-- **Editing the link after building it.** Do not shorten, re-wrap, translate or retype it, and do not add `...`.
-- **Adding tracking parameters** such as `utm_source=chatgpt.com`. Give only the URL the code printed.
-- **Wrong compression.** Use raw DEFLATE (window bits `-15`), not zlib or gzip, and Base64URL (`-` and `_`) without `=`.
-- **Guessing songs.** Every title and artist must be verified, and the count must match the request.
-- **Saying section 29 does not exist** after reading a cut or cached page. Read the whole file; if the section is still missing, ask the user to attach `README.md`.
-
-### Final check before replying
-
-Run this on the exact URL you are about to send (`url` and `count` come from the build code):
-
-```python
-import zlib, base64
-from urllib.parse import urlsplit, parse_qs
-
-parts = urlsplit(url)
-q = parse_qs(parts.query or parts.fragment)
-z = q["z"][0]
-raw = base64.urlsafe_b64decode(z + "=" * (-len(z) % 4))
-lines = zlib.decompress(raw, -15).decode().splitlines()
-assert len(lines) == count and all(line.count("\t") == 1 for line in lines)
-assert "utm_" not in url
-```
