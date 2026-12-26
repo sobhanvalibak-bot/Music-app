@@ -616,6 +616,8 @@ async function showList(name, z) {
   $('lists').classList.toggle('artist', artist);
   $('lcount').textContent = `${artist ? 'Artist' : list.album ? 'Album' : 'Playlist'}, ${songs.length} songs`;
   $('add').href = APPLINK('list', `n=${enc(name)}&z=${z}` + (artist ? '&k=r' : list.album ? '&k=a' : ''));
+  // only a playlist is saved in the app; an album or an artist is just opened there
+  $('add').textContent = list.album ? 'Open in Skylo' : 'Add to Skylo';
   $('lshare').textContent = artist ? 'Share artist' : list.album ? 'Share album' : 'Share playlist';
   $('lshare').onclick = () => { $('linkbox').hidden = !$('linkbox').hidden; $('link').value = shareUrl(); };
   $('copy').onclick = () => navigator.clipboard.writeText(shareUrl()).then(() => $('copy').textContent = 'Copied')
