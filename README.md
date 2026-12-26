@@ -247,3 +247,30 @@ if len(url) > 6000:
     url = url.replace("?", "#", 1)
 print(url)
 ```
+
+### Common mistakes (do not repeat them)
+
+- **Writing `z` by hand or from memory.** A real failure: the link opened broken because `z` could not be decompressed. `z` must be copied exactly from the output of code you actually ran.
+- **Claiming a check that did not happen.** If you cannot run code, say so and give no link.
+- **Editing the link after building it.** Do not shorten, re-wrap, translate or retype it, and do not add `...`.
+- **Adding tracking parameters** such as `utm_source=chatgpt.com`. Give only the URL the code printed.
+- **Wrong compression.** Use raw DEFLATE (window bits `-15`), not zlib or gzip, and Base64URL (`-` and `_`) without `=`.
+- **Guessing songs.** Every title and artist must be verified, and the count must match the request.
+- **Saying section 29 does not exist** after reading a cut or cached page. Read the whole file; if the section is still missing, ask the user to attach `README.md`.
+
+### Final check before replying
+
+Run this on the exact URL you are about to send (`url` and `count` come from the build code):
+
+```python
+import zlib, base64
+from urllib.parse import urlsplit, parse_qs
+
+parts = urlsplit(url)
+q = parse_qs(parts.query or parts.fragment)
+z = q["z"][0]
+raw = base64.urlsafe_b64decode(z + "=" * (-len(z) % 4))
+lines = zlib.decompress(raw, -15).decode().splitlines()
+assert len(lines) == count and all(line.count("\t") == 1 for line in lines)
+assert "utm_" not in url
+```
