@@ -55,19 +55,28 @@ async function unpack(z) {
   } catch { return []; }
 }
 
-async function cover(title, artist, link) {
-  if (link && REF.test(link)) {
-    const o = await json('https://open.spotify.com/oembed?url=' + encodeURIComponent(link));
-    if (o?.thumbnail_url) return o.thumbnail_url;
+// cover, album and year of a song; "log" keeps what each source answered (shown with &check=1)
+async function songData(title, artist, link, log = []) {
+  const get = async (name, url) => {
+    const r = await fetch(url, {headers: UA}).catch(() => null);
+    log.push(`${name}: ${r ? r.status : 'no connection'}`);
+    return r?.ok ? r : null;
+  };
+  const read = async (name, url) => (await get(name, url))?.json().catch(() => null);
+  const id = link?.match(REF)?.[1] === 'track' && link.match(REF)[2];
+  if (id) {
+    const page = await (await get('Spotify page', `https://open.spotify.com/track/${id}`))?.text() || '';
+    const meta = k => unescape(page.match(new RegExp(`<meta property="og:${k}" content="([^"]*)"`))?.[1] || '');
+    const [by, album, , year] = meta('description').split('\u00b7').map(x => x.trim());
+    if (meta('image')) return {image: meta('image'), artist: by, album, year};
   }
   const term = encodeURIComponent(`${title} ${artist}`.trim());
-  const d = await json('https://itunes.apple.com/search?media=music&entity=song&limit=1&term=' + term);
-  const art = d?.results?.[0]?.artworkUrl100;
-  if (art) return art.replace('100x100', '600x600');
-  // iTunes often refuses cloud servers: ask Deezer too, like the page does
-  const z = await json('https://api.deezer.com/search?limit=1&q=' + term);
-  const album = z?.data?.[0]?.album;
-  return album?.cover_xl || album?.cover_big || '';
+  const x = (await read('iTunes', 'https://itunes.apple.com/search?media=music&entity=song&limit=1&term=' + term))?.results?.[0];
+  if (x?.artworkUrl100) return {image: x.artworkUrl100.replace('100x100', '600x600'), artist: x.artistName, album: x.collectionName, year: x.releaseDate?.slice(0, 4)};
+  const y = (await read('Deezer', 'https://api.deezer.com/search?limit=1&q=' + term))?.data?.[0];
+  if (!y?.album) return {image: ''};
+  const full = await read('Deezer album', 'https://api.deezer.com/album/' + y.album.id);
+  return {image: y.album.cover_xl || y.album.cover_big || '', artist: y.artist?.name, album: y.album.title, year: full?.release_date?.slice(0, 4)};
 }
 
 async function preview(q) {
@@ -75,15 +84,16 @@ async function preview(q) {
   if (!t && !n && !z) return {title: 'Skylo', text: 'Music', image: ''};
   let title, text, image = httpsOnly(q.get('img'));
   if (t) {
-    title = a ? `${t} - ${a}` : t;
-    text = 'Song';
-    image ||= await cover(t, a, q.get('u'));
+    const d = await songData(t, a, q.get('u'));
+    title = t;
+    text = [a || d.artist, d.album, 'Song', d.year].filter(Boolean).join(' \u00b7 ');
+    image ||= d.image;
   } else {
     const songs = z ? await unpack(z) : [];
     title = n || 'Shared playlist';
     const kind = k === 'a' ? 'Album' : k === 'r' ? 'Artist' : 'Playlist';
     text = songs.length ? `${kind} · ${songs.length} songs` : kind;
-    if (!image && songs.length) image = await cover(songs[0][0], songs[0][1] || '', '');
+    if (!image && songs.length) image = (await songData(songs[0][0], songs[0][1] || '', '')).image;
   }
   return {title, text, image};
 }
@@ -92,6 +102,13 @@ export default {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.searchParams.has('spotify')) return spotifyPage(url.searchParams.get('spotify'));
+
+    // test address: add &check=1 to a song link
+    if (url.searchParams.has('check')) {
+      const q = url.searchParams, log = [];
+      const d = await songData(q.get('t') || '', q.get('a') || '', q.get('u'), log);
+      return Response.json({version: 7, sources: log, found: d});
+    }
 
     const site = new URL(SITE);
     const target = new URL('.' + url.pathname + url.search, site);
