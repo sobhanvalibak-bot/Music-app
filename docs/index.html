@@ -161,10 +161,27 @@ footer{margin-top:8px}
 /* Spotify search, home page only */
 #find{margin:0 0 10px}#find input{padding:9px 16px;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 #find .btn{flex:none;font-weight:700}#find .btn:disabled{opacity:.6}#finderr{margin:0 0 10px;text-align:center;font-size:.85rem}
+/* search: stays on the page, results slide in */
+html{scrollbar-gutter:stable}
+#find{position:sticky;top:8px;z-index:5;gap:6px;align-items:center;padding:5px;border-radius:99px;background:color-mix(in srgb,var(--deep) 75%,transparent);border:1px solid color-mix(in srgb,var(--panel) 19%,transparent);backdrop-filter:blur(16px);transition:border-color .25s,box-shadow .25s}
+#find:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+#find input{background:none;border:0;outline:0}#q::-webkit-search-cancel-button{display:none}
+#clear{flex:none;width:34px;height:34px;border:0;border-radius:50%;background:color-mix(in srgb,var(--panel) 12%,transparent);cursor:pointer;font-size:20px;line-height:1}
+#find .btn{min-width:92px;height:40px}
+#find.loading .btn{font-size:0}#find.loading .btn::after{content:"";display:block;width:18px;height:18px;margin:auto;border-radius:50%;border:2px solid;border-right-color:transparent;animation:spin .7s linear infinite}
+#view{flex:1;display:flex;flex-direction:column;transition:opacity .22s,translate .22s}
+#view.out{opacity:0;translate:0 10px}
+#find.loading~#view{opacity:.45}
+.card.enter{animation:enter .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*55ms)}
+@keyframes enter{from{opacity:0;translate:0 18px}}
+#skeleton{display:grid;gap:10px}#skeleton i{height:76px;border-radius:22px;background:color-mix(in srgb,var(--panel) 9%,transparent);animation:pulse 1.1s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.35}}
 </style></head><body><div id="bg"></div><main>
 <header><b class="logo">Skylo</b></header>
-<form id="find" hidden><input id="q" type="search" dir="ltr" autocomplete="off" aria-label="Spotify link" placeholder="Paste a Spotify link"><button class="btn pink">Search</button></form>
+<form id="find" hidden><input id="q" type="search" dir="ltr" autocomplete="off" aria-label="Spotify link" placeholder="Paste a Spotify link"><button type="button" id="clear" aria-label="Clear" hidden>×</button><button class="btn pink">Search</button></form>
 <p id="finderr" class="muted" role="status" hidden></p>
+<div id="skeleton" hidden><i></i><i></i><i></i><i></i></div>
+<div id="view">
 <section id="lists" hidden>
 <div id="lcover">♪</div>
 <h1 id="lname" dir="auto"></h1><p id="lcount" class="muted"></p>
@@ -189,6 +206,7 @@ footer{margin-top:8px}
 </div>
 <div id="places" class="row"></div>
 </section>
+</div>
 <footer><a class="btn dl">Get the app</a><p id="ver" class="muted"></p></footer>
 </main><script>
 const REPO = location.hostname.split('.')[0] + '/' + (location.pathname.split('/')[1] || location.hostname);
@@ -442,7 +460,7 @@ function links(t, a, u) {
   const query = '?' + data + (u ? '&u=' + enc(u) : '') + (colourCode ? '&c=' + colourCode : '')
     + (!list && userImg ? '&img=' + enc(userImg) : '') + (!list && userBg ? '&bg=' + enc(userBg) : '');
   songUrl = new URL(query, location.href).href;
-  if (!list) history.replaceState(null, '', query);
+  if (!list) history.replaceState(history.state, '', query);
   const s = enc(`${t} ${a}`.trim());
   const places = {YouTube: `https://www.youtube.com/results?search_query=${s}`, 'YouTube Music': `https://music.youtube.com/search?q=${s}`,
     Spotify: `https://open.spotify.com/search/${s}`, SoundCloud: `https://soundcloud.com/search?q=${s}`};
@@ -486,7 +504,6 @@ $('share').onclick = () => navigator.share ? navigator.share({url: songUrl}).cat
 const p = new URLSearchParams(location.search);
 // Long lists go after "#": that part is never sent to the server, so GitHub Pages cannot reject it for length
 new URLSearchParams(location.hash.slice(1)).forEach((v, k) => p.set(k, v));
-addEventListener('hashchange', () => location.reload());
 // c = accent,background,text,muted,panel (6-digit hex; any of them may be left empty), or "mix"
 const mix = p.get('c') === 'mix';
 const tones = (p.get('c') || '').split(',').slice(0, 5).map(x => /^#?[0-9a-f]{6}$/i.test(x) ? '#' + x.replace('#', '') : '');
@@ -504,7 +521,8 @@ if (custom) {
 }
 // pictures from the link: img = cover, bg = page background (https only)
 const picture = v => { try { const u = new URL(v); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
-const userImg = picture(p.get('img')), userBg = picture(p.get('bg'));
+let userImg = picture(p.get('img'));
+const userBg = picture(p.get('bg'));
 const cssUrl = u => `url("${u}")`;
 if (userBg) { $('bg').style.display = ''; $('bg').style.backgroundImage = cssUrl(userBg); }
 // a shared playlist / album: its songs are deflated "title TAB artist" lines in z
@@ -609,14 +627,14 @@ const artistPicture = name => new Promise(done => {
   s.src = `https://api.deezer.com/search/artist?q=${enc(name)}&limit=10&output=jsonp&callback=${cb}`;
   document.head.append(s);
 });
-async function showList(name, z) {
+async function showList(name, z, searched) {
   $('song').hidden = true; $('lists').hidden = false;
   $('lname').textContent = document.title = name;
   let songs;
   try { songs = await unpack(z); } catch { $('lcount').textContent = 'This link could not be read'; $('add').hidden = true; return; }
   const artist = p.get('k') === 'r';
   // an artist page looks like an album: one colour for every card
-  list = {name, album: artist || p.get('k') === 'a'};
+  const mine = list = {name, album: artist || p.get('k') === 'a'};
   if (userImg) { $('lcover').style.backgroundImage = cssUrl(userImg); $('lcover').textContent = ''; list.icon = userImg; }
   $('lists').classList.toggle('artist', artist);
   $('lcount').textContent = `${artist ? 'Artist' : list.album ? 'Album' : 'Playlist'}, ${songs.length} songs`;
@@ -630,6 +648,10 @@ async function showList(name, z) {
     c.classList.add('tinted');
     (c.tone = () => colour(c, [(275 + i * 47) % 360, 75]))();
   });
+  cards.forEach((c, i) => {
+    c.classList.add('enter'); c.style.setProperty('--i', Math.min(i, 10));
+    c.addEventListener('animationend', e => { if (e.target === c) c.classList.remove('enter'); });
+  });
   $('tracks').replaceChildren(...cards);
   if (!cards.length) return;
   // songs are looked up as they come near the screen
@@ -639,18 +661,18 @@ async function showList(name, z) {
   cards.slice(1).forEach(c => seen.observe(c));
   cards[0].load();
   // the first song is open from the start
-  cards[0].open();
+  if (!searched) cards[0].open();
   // the first song's cover gives the page its picture and colour
   let m = userImg ? {artworkUrl100: userImg} : artist ? await artistPicture(name) : null;
   if (!m) m = await lookup(songs[0][0], songs[0][1] || '').catch(() => null);
-  if (!m?.artworkUrl100) return;
+  if (list !== mine || !m?.artworkUrl100) return;
   const art = userImg || big(m);
   $('lcover').style.backgroundImage = cssUrl(art);
   if (!userBg) $('bg').style.backgroundImage = cssUrl(art);
   $('lcover').textContent = '';
   list.icon = userImg || m.artworkUrl100.replace('100x100', '192x192');
   if (au.paused) iconLink.href = list.icon;
-  if (!custom) hueOf(art).then(c => c && colour(document.documentElement, c));
+  if (!custom) hueOf(art).then(c => c && list === mine && colour(document.documentElement, c));
 }
 // a very long list link is shared with its data after "#"
 function shareUrl() {
@@ -701,22 +723,81 @@ async function spotify(input) {
   for (const k of ['n', 'img', 'k']) if (data.has(k)) { head.set(k, data.get(k)); data.delete(k); }
   return '?' + head + '#' + data;
 }
-// only the home page has the search: song, album, playlist and artist links stay as they were
-if (!p.get('t') && !p.get('z')) {
+// The search lives on the home page only; shared links open without it.
+// Results replace each other in place, and history.state remembers that this visit is a search.
+const home = {title: $('title').textContent, artist: $('artist').textContent};
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function reset() {
+  while (busy) await wait(50);
+  silence(); unturn(); clearInterval(pctTimer);
+  current = null; list = null; songArt = '';
+  au.removeAttribute('src');
+  $('view').append($('song'));
+  $('embed').textContent = ''; $('places').textContent = ''; $('tracks').textContent = ''; $('info').textContent = '';
+  for (const id of ['lists', 'linkbox', 'player', 'open', 'share', 'full']) $(id).hidden = true;
+  $('song').hidden = false; $('add').hidden = false; $('copy').textContent = 'Copy';
+  $('song').classList.remove('ready'); $('pct').classList.remove('on');
+  $('title').textContent = home.title; $('artist').textContent = home.artist;
+  for (const id of ['cover', 'disc', 'lcover']) $(id).style.backgroundImage = '';
+  $('cover').textContent = $('lcover').textContent = '♪';
+  if (!userBg) $('bg').style.backgroundImage = '';
+  if (!custom) for (const v of ['--accent', '--deep']) document.documentElement.style.removeProperty(v);
+  document.title = 'Skylo'; iconLink.href = appIcon;
+}
+// draws whatever the address says
+async function render(searched) {
+  [...p.keys()].forEach(k => p.delete(k));
+  for (const part of [location.search, location.hash.slice(1)]) new URLSearchParams(part).forEach((v, k) => p.set(k, v));
+  userImg = picture(p.get('img'));
+  if (p.get('z')) await showList(p.get('n') || 'Shared playlist', p.get('z'), searched);
+  else if (p.get('t')) { autoplay = !searched; show(p.get('t'), p.get('a') || '', p.get('u')); }
+}
+let turnNo = 0;
+async function swap() {
+  const no = ++turnNo;
+  $('view').classList.add('out');
+  await wait(220);
+  if (no !== turnNo) return;
+  await reset();
+  render(true);
+  scrollTo({top: 0, behavior: 'smooth'});
+  $('view').classList.remove('out');
+}
+const searching = on => {
+  const go = $('find').querySelector('.btn');
+  go.disabled = on; go.ariaLabel = on ? 'Searching' : 'Search';
+  $('find').classList.toggle('loading', on);
+  $('skeleton').hidden = !on || !!list || !!current;
+  $('view').hidden = !$('skeleton').hidden;
+};
+const isHome = !p.get('t') && !p.get('z');
+if (isHome || history.state?.search) {
+  history.replaceState({search: true}, '');
   $('find').hidden = false;
+  $('q').value = history.state.q || '';
+  $('clear').hidden = !$('q').value;
+  $('q').oninput = () => { $('clear').hidden = !$('q').value; $('finderr').hidden = true; };
+  $('clear').onclick = () => { $('q').value = ''; $('q').oninput(); $('q').focus(); };
   $('find').onsubmit = async e => {
     e.preventDefault();
-    const go = $('find').querySelector('button');
-    go.disabled = true; go.textContent = 'Searching'; $('finderr').hidden = true;
-    try { location.assign(await spotify($('q').value.trim())); }
-    catch (err) { $('finderr').textContent = err.message; $('finderr').hidden = false; }
-    go.disabled = false; go.textContent = 'Search';
+    const q = $('q').value.trim();
+    searching(true); $('finderr').hidden = true;
+    try {
+      const found = new URL(await spotify(q), location.href);
+      if (colourCode) found.searchParams.set('c', colourCode);
+      history.pushState({search: true, q}, '', found);
+      $('q').blur();
+      await swap();
+    } catch (err) { $('finderr').textContent = err.message; $('finderr').hidden = false; }
+    searching(false);
   };
-  // coming back with the Back button shows the button ready again
-  addEventListener('pageshow', () => { const go = $('find').querySelector('button'); go.disabled = false; go.textContent = 'Search'; });
 }
-if (p.get('z')) showList(p.get('n') || 'Shared playlist', p.get('z'));
-else if (p.get('t')) show(p.get('t'), p.get('a') || '', p.get('u'));
+addEventListener('popstate', () => {
+  if ($('find').hidden) return location.reload();
+  $('q').value = history.state?.q || ''; $('clear').hidden = !$('q').value;
+  swap();
+});
+render(!isHome);
 // the search box keeps its menu, for Paste
 document.addEventListener('contextmenu', e => { if (e.target.id !== 'q') e.preventDefault(); });
 document.addEventListener('dragstart', e => e.preventDefault());
