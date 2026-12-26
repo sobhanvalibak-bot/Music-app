@@ -178,15 +178,18 @@ Files: `Online.kt` (search, stream lookup, online song registry, video surface).
 
 ### Short prompt (all the user needs to send)
 
-```
-Follow section 29 of the README: https://github.com/Skylo-music/Music-app
-```
-
-With the vibe and count already known:
+Persian:
 
 ```
-Follow section 29 of the README: https://github.com/Skylo-music/Music-app
-Vibe: dark Persian rap and trap, 15 songs
+کل این فایل را بخوان: https://github.com/Skylo-music/Music-app/blob/main/README.md
+طبق بند ۲۹ عمل کن. اول فقط وایب و تعداد آهنگ را بپرس.
+```
+
+English:
+
+```
+Read this whole file: https://github.com/Skylo-music/Music-app/blob/main/README.md
+Follow section 29. First ask me only for the vibe and the number of songs.
 ```
 
 ### Instructions for the AI
