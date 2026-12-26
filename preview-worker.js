@@ -60,8 +60,14 @@ async function cover(title, artist, link) {
     const o = await json('https://open.spotify.com/oembed?url=' + encodeURIComponent(link));
     if (o?.thumbnail_url) return o.thumbnail_url;
   }
-  const d = await json('https://itunes.apple.com/search?media=music&entity=song&limit=1&term=' + encodeURIComponent(`${title} ${artist}`));
-  return d?.results?.[0]?.artworkUrl100?.replace('100x100', '600x600') || '';
+  const term = encodeURIComponent(`${title} ${artist}`.trim());
+  const d = await json('https://itunes.apple.com/search?media=music&entity=song&limit=1&term=' + term);
+  const art = d?.results?.[0]?.artworkUrl100;
+  if (art) return art.replace('100x100', '600x600');
+  // iTunes often refuses cloud servers: ask Deezer too, like the page does
+  const z = await json('https://api.deezer.com/search?limit=1&q=' + term);
+  const album = z?.data?.[0]?.album;
+  return album?.cover_xl || album?.cover_big || '';
 }
 
 async function preview(q) {
